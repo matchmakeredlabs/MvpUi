@@ -152,6 +152,9 @@ class MmUploadCollectionModal extends HTMLElement {
                 ),
                 uploadCollectionForm
             );
+
+            uploadCollectionModal.onHide = () => uploadCollectionForm.reset();
+            uploadCollectionModal.onShow = () => uploadCollectionForm.loadProjects();
         });
     }
 }
