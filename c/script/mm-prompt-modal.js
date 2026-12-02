@@ -3,6 +3,7 @@ import "./mm-modal.js";
 export default class MmPromptModal extends HTMLElement {
     #modal;
     #input;
+    #noteInput;
     #error;
     #resolve;
 
@@ -32,8 +33,13 @@ export default class MmPromptModal extends HTMLElement {
         confirmText = "Save",
         cancelText = "Cancel",
         expectedValue = null,
+        showNoteInput = false,
+        showValueInput = true,
+        defaultValue = "",
     } = {}) {
         this.#settle(null);
+        this.#input = null;
+        this.#noteInput = null;
 
         const form = document.createElement("form");
         form.style.display = "grid";
@@ -51,19 +57,37 @@ export default class MmPromptModal extends HTMLElement {
             form.append(copy);
         }
 
-        const inputLabel = document.createElement("label");
-        inputLabel.style.display = "grid";
-        inputLabel.style.gap = "0.25rem";
-        inputLabel.textContent = label;
+        if (showValueInput) {
+            const inputLabel = document.createElement("label");
+            inputLabel.style.display = "grid";
+            inputLabel.style.gap = "0.25rem";
+            inputLabel.textContent = label;
 
-        this.#input = document.createElement("input");
-        this.#input.type = "text";
-        this.#input.value = initialValue;
-        this.#input.placeholder = placeholder;
-        this.#input.autocomplete = "off";
-        this.#input.required = true;
-        inputLabel.append(this.#input);
-        form.append(inputLabel);
+            this.#input = document.createElement("input");
+            this.#input.type = "text";
+            this.#input.value = initialValue;
+            this.#input.placeholder = placeholder;
+            this.#input.autocomplete = "off";
+            this.#input.required = true;
+            inputLabel.append(this.#input);
+            form.append(inputLabel);
+        }
+
+        if (showNoteInput) {
+            const noteLabel = document.createElement("label");
+            noteLabel.style.display = "grid";
+            noteLabel.style.gap = "0.25rem";
+            noteLabel.textContent = "Note (optional)";
+
+            this.#noteInput = document.createElement("textarea");
+            this.#noteInput.value = defaultValue;
+            this.#noteInput.placeholder = "Add a note...";
+            this.#noteInput.rows = 3;
+            this.#noteInput.style.resize = "vertical";
+            this.#noteInput.style.fontFamily = "inherit";
+            noteLabel.append(this.#noteInput);
+            form.append(noteLabel);
+        }
 
         this.#error = document.createElement("div");
         this.#error.style.color = "#b42318";
@@ -91,19 +115,29 @@ export default class MmPromptModal extends HTMLElement {
 
         form.addEventListener("submit", (event) => {
             event.preventDefault();
-            const value = this.#input.value.trim();
-            if (!value) {
-                this.#error.textContent = "A value is required.";
-                this.#input.focus();
-                return;
-            }
-            if (expectedValue !== null && value !== expectedValue) {
-                this.#error.textContent = `Type "${expectedValue}" to confirm.`;
-                this.#input.focus();
-                return;
+            const value = this.#input ? this.#input.value.trim() : "";
+            if (showValueInput) {
+                if (!value) {
+                    this.#error.textContent = "A value is required.";
+                    this.#input.focus();
+                    return;
+                }
+                if (expectedValue !== null && value !== expectedValue) {
+                    this.#error.textContent = `Type "${expectedValue}" to confirm.`;
+                    this.#input.focus();
+                    return;
+                }
             }
 
-            this.#settle(value);
+            const result = showNoteInput
+                ? {
+                      name: value,
+                      note: this.#noteInput
+                          ? this.#noteInput.value.trim()
+                          : "",
+                  }
+                : value;
+            this.#settle(result);
             this.#modal.hide();
         });
 
@@ -113,7 +147,9 @@ export default class MmPromptModal extends HTMLElement {
         });
 
         this.#modal.show();
-        requestAnimationFrame(() => this.#input.focus());
+        requestAnimationFrame(() =>
+            (this.#input || this.#noteInput)?.focus()
+        );
         return result;
     }
 

@@ -2,6 +2,7 @@ import { readJsonResponse } from "./api-errors.js";
 import bdoc from "./bdoc.js";
 import config from "/config.js";
 import bsession from "./bsession.js";
+import "./mm-tooltip.js";
 
 export default class MmCollections extends HTMLElement {
     static session = new bsession(config.backEndUrl, config.sessionTag);
@@ -77,6 +78,90 @@ export default class MmCollections extends HTMLElement {
         return item;
     };
 
+    static renderNote = (item, onEdit = null) => {
+        const note = item.note;
+        if (note === null || note === "" || note === undefined) {
+            return "Null";
+        }
+
+        const noteText = String(note);
+        const displayText =
+            noteText.length > 30 ? noteText.slice(0, 27) + "..." : noteText;
+
+        const tooltip = bdoc.ele(
+            "mm-tooltip",
+            bdoc.attr("style", "display: inline-block;"),
+            bdoc.ele(
+                "span",
+                bdoc.attr("slot", "tooltip-button"),
+                displayText
+            ),
+            bdoc.ele(
+                "span",
+                bdoc.attr("slot", "tooltip-content"),
+                noteText
+            )
+        );
+
+        if (onEdit) {
+            tooltip.addEventListener("click", () => onEdit(item));
+        }
+
+        return tooltip;
+    };
+
+    static updateCollectionNote = async (collectionId, note) => {
+        const response = await MmCollections.session.fetch(
+            `/api/collections/${encodeURIComponent(collectionId)}`
+        );
+        if (!response.ok) return Promise.reject(response);
+        const collection = (await response.json()).collection || [];
+        const root =
+            collection.find((descriptor) => descriptor.id === collectionId) ||
+            collection[0];
+        if (!root) {
+            return Promise.reject(new Error("Collection not found."));
+        }
+
+        const updateResponse = await MmCollections.session.fetch(
+            "/api/descriptors",
+            {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ...root, note }),
+            }
+        );
+        if (!updateResponse.ok) return Promise.reject(updateResponse);
+        return updateResponse;
+    };
+
+    static editCollectionNote = async (collection, promptModal) => {
+        const result = await promptModal.ask({
+            title: "Edit Note",
+            message: `Add or update the note for "${collection.name}".`,
+            showValueInput: false,
+            showNoteInput: true,
+            defaultValue: collection.note || "",
+            confirmText: "Save",
+            cancelText: "Cancel",
+        });
+        if (result === null) return null;
+
+        const note = result.note || "";
+        await MmCollections.updateCollectionNote(collection.id, note);
+        collection.note = note;
+        return note;
+    };
+
+    static duplicateCollection = async (collectionId) => {
+        const response = await MmCollections.session.fetch(
+            `/api/collections/${encodeURIComponent(collectionId)}/duplicate`,
+            { method: "POST" }
+        );
+        if (!response.ok) return Promise.reject(response);
+        return await response.json();
+    };
+
     connectedCallback() {
         bdoc.append(
             this.shadowRoot,
@@ -98,7 +183,7 @@ export default class MmCollections extends HTMLElement {
             ),
             bdoc.ele(
                 "mm-filter-table",
-                bdoc.attr("filter-properties", "subject,publisher,_projectId"),
+                bdoc.attr("filter-properties", "subject,publisher,_projectId,note"),
                 bdoc.attr(
                     "filter-display-names",
                     JSON.stringify({
@@ -107,8 +192,9 @@ export default class MmCollections extends HTMLElement {
                 ),
                 bdoc.attr(
                     "sort-properties",
-                    "Name,Subject,Publisher,Project,Described"
-                )
+                    "Name,Subject,Publisher,Project,Described,Note"
+                ),
+                bdoc.attr("display-properties", "subject,publisher,note")
             ),
             bdoc.ele(
                 "script",
@@ -170,15 +256,35 @@ export default class MmCollections extends HTMLElement {
                 return currentValue;
             };
 
-            filterTable.generateCols = () => ({
+            filterTable.generateCols = (displayProperties) => ({
                 ["Name"]: (collection) =>
                     bdoc.ele(
                         "a",
                         bdoc.attr("href", "/c/Browse?id=" + collection.id),
                         collection.name
                     ),
-                ["Subject"]: attrOrNull("subject"),
-                ["Publisher"]: attrOrNull("publisher"),
+                ...displayProperties.reduce((acc, property) => {
+                    acc[property] = (item) => {
+                        let currentValue = item[property];
+                        if (
+                            currentValue === null ||
+                            currentValue === "" ||
+                            currentValue === undefined
+                        ) {
+                            currentValue = "Null";
+                        }
+
+                        if (property === "note") {
+                            return MmCollections.renderNote(item);
+                        }
+
+                        if (currentValue.length > 15 && !currentValue.includes(" ")) {
+                            return currentValue.slice(0, 12) + "...";
+                        }
+                        return currentValue;
+                    };
+                    return acc;
+                }, {}),
                 ["Project"]: (collection) => collection._projectId || "Null",
                 ["Described"]: (collection) => {
                     const percent = collection.percentDescribed;
@@ -207,7 +313,122 @@ export default class MmCollections extends HTMLElement {
                 ["Described"]: (a, b) => {
                     return a.percentDescribed - b.percentDescribed;
                 },
+                ["Note"]: (a, b) => {
+                    const aNote = a.note || "";
+                    const bNote = b.note || "";
+                    return aNote.localeCompare(bNote);
+                },
             };
+
+            filterTable.generateFilterOptions = (_displayElements, filters, selectedOptions, root) => {
+                collections.forEach((collection) => {
+                    filters.forEach((filter) => {
+                        if (!(filter in collection)) {
+                            const currentValue = "Null";
+                            if (!(currentValue in selectedOptions[filter])) {
+                                selectedOptions[filter][currentValue] = false;
+                                bdoc.append(
+                                    root.getElementById(`${filter}-dropdown`),
+                                    bdoc.ele(
+                                        "option",
+                                        currentValue,
+                                        bdoc.attr("value", currentValue)
+                                    )
+                                );
+                            }
+                        } else {
+                            // Handle note field as a string, other fields as Sets
+                            if (filter === "note") {
+                                const currentValue = collection[filter];
+                                if (
+                                    currentValue === null ||
+                                    currentValue === "" ||
+                                    currentValue === undefined
+                                ) {
+                                    const nullValue = "Null";
+                                    if (!(nullValue in selectedOptions[filter])) {
+                                        selectedOptions[filter][nullValue] = false;
+                                        bdoc.append(
+                                            root.getElementById(`${filter}-dropdown`),
+                                            bdoc.ele(
+                                                "option",
+                                                nullValue,
+                                                bdoc.attr("value", nullValue)
+                                            )
+                                        );
+                                    }
+                                } else if (!(currentValue in selectedOptions[filter])) {
+                                    selectedOptions[filter][currentValue] = false;
+                                    bdoc.append(
+                                        root.getElementById(`${filter}-dropdown`),
+                                        bdoc.ele(
+                                            "option",
+                                            currentValue,
+                                            bdoc.attr("value", currentValue)
+                                        )
+                                    );
+                                }
+                            } else {
+                                const currentValue = collection[filter];
+                                if (
+                                    currentValue === null ||
+                                    currentValue === "" ||
+                                    currentValue === undefined
+                                ) {
+                                    const nullValue = "Null";
+                                    if (!(nullValue in selectedOptions[filter])) {
+                                        selectedOptions[filter][nullValue] = false;
+                                        bdoc.append(
+                                            root.getElementById(`${filter}-dropdown`),
+                                            bdoc.ele(
+                                                "option",
+                                                nullValue,
+                                                bdoc.attr("value", nullValue)
+                                            )
+                                        );
+                                    }
+                                } else if (!(currentValue in selectedOptions[filter])) {
+                                    selectedOptions[filter][currentValue] = false;
+                                    bdoc.append(
+                                        root.getElementById(`${filter}-dropdown`),
+                                        bdoc.ele(
+                                            "option",
+                                            currentValue,
+                                            bdoc.attr("value", currentValue)
+                                        )
+                                    );
+                                }
+                            }
+                        }
+                    });
+                });
+            };
+
+            filterTable.dataFilteredByFilterOptions = (filteredBySearch, filters) =>
+                filteredBySearch
+                    .filter((item) =>
+                        Object.keys(filters).every((filter) =>
+                            Object.keys(filters[filter]).some(
+                                (selected) => filters[filter][selected]
+                            )
+                                ? Object.keys(filters[filter]).some((selected) =>
+                                    filters[filter][selected]
+                                        ? filter === "note"
+                                            ? (item[filter] === selected) ||
+                                              (selected === "Null" &&
+                                                  (item[filter] === undefined ||
+                                                      item[filter] === null ||
+                                                      item[filter] === ""))
+                                            : (item[filter] === selected) ||
+                                              (selected === "Null" &&
+                                                  (item[filter] === undefined ||
+                                                      item[filter] === null ||
+                                                      item[filter] === ""))
+                                        : false
+                                )
+                                : true
+                        )
+                    );
 
             filterTable.loadData(collections);
         });

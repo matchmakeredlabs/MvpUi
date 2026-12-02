@@ -3,7 +3,6 @@ import bdoc from "./bdoc.js";
 import config from "/config.js";
 import bsession from "./bsession.js";
 import MmViewCustomSets from "./mm-view-custom-sets.js";
-import MmMatchProfileSelect from "./mm-match-profile-select.js";
 import "./mm-prompt-modal.js";
 import { confirmMessage, showMessage } from "./mm-message-modal.js";
 import "./mm-loading.js";
@@ -17,6 +16,7 @@ export default class MmViewCustomSet extends HTMLElement {
     }
 
     #currentCustomSetName;
+    #savedCustomSet;
 
     handleError = async (error) => { await showMessage({ title: "Request failed", message: await getApiErrorMessage(error) }); };
 
@@ -25,58 +25,164 @@ export default class MmViewCustomSet extends HTMLElement {
     static getStoredCustomSet = () => {
         const stored = localStorage.getItem("currentCustomSet");
         if (!stored) {
-            throw new Error("No custom-set selection was found. Select at least one element before previewing the set.");
+            throw new Error(
+                "No custom-set selection was found. Select at least one element before previewing the set."
+            );
         }
 
         const customSet = JSON.parse(stored);
-        if (!customSet?.descriptors) {
+        if (
+            !customSet?.descriptors &&
+            !(
+                Array.isArray(customSet?.descriptorIds) &&
+                customSet.descriptorIds.length > 0
+            )
+        ) {
             throw new Error("The saved custom-set selection is invalid.");
         }
 
         return customSet;
     };
 
+    static fetchCollection = async (collectionId) => {
+        const response = await MmViewCustomSet.session.fetch(
+            `/api/collections/${collectionId}`
+        );
+        if (response.status !== 200) {
+            return Promise.reject(response);
+        }
+        return (await response.json()).collection;
+    };
+
     fetchCustomSet = async () => {
         if (!this.#currentCustomSetName) {
             const currentCustomSet = MmViewCustomSet.getStoredCustomSet();
-            return Object.values(currentCustomSet.descriptors);
-        } else {
-            const customSets = await MmViewCustomSets.fetchCustomSets();
-            if (this.#currentCustomSetName in customSets) {
-                return customSets[this.#currentCustomSetName].descriptors;
+            this.#savedCustomSet = null;
+            if (currentCustomSet?.descriptors) {
+                const descriptors = currentCustomSet.descriptors;
+                return Array.isArray(descriptors)
+                    ? descriptors
+                    : Object.values(descriptors);
             }
+            return MmViewCustomSets.resolveDescriptors(currentCustomSet || {});
+        }
+
+        const customSets = await MmViewCustomSets.fetchCustomSets();
+        const customSet = customSets[this.#currentCustomSetName];
+        if (!customSet) {
             throw new Error(
-                `Custom set with name "${
-                    this.#currentCustomSetName
-                }" not found.`
+                `Custom set with name "${this.#currentCustomSetName}" not found.`
             );
+        }
+        this.#savedCustomSet = customSet;
+        return MmViewCustomSets.resolveDescriptors(customSet);
+    };
+
+    updateCustomSet = async () => {
+        if (!this.#currentCustomSetName || !this.#savedCustomSet?.id) {
+            return;
+        }
+
+        const loading = this.shadowRoot.querySelector("mm-loading");
+        loading.show("Refreshing from source collection...");
+
+        const collectionId = MmViewCustomSets.collectionIdOf(
+            this.#savedCustomSet
+        );
+        if (!collectionId) {
+            loading.hide();
+            await showMessage({
+                title: "Update Error",
+                message:
+                    "This custom set has no associated source collection to refresh from.",
+            });
+            return;
+        }
+
+        let sourceCollection;
+        try {
+            sourceCollection =
+                await MmViewCustomSets.fetchCollection(collectionId);
+        } catch (response) {
+            loading.hide();
+            if (response?.status === 404) {
+                await showMessage({
+                    title: "Update Error",
+                    message: "Source collection not found.",
+                });
+            } else {
+                await this.handleError(response, "Update Error");
+            }
+            return;
+        }
+
+        const descriptorIds = MmViewCustomSets.refreshDescriptorIds(
+            this.#savedCustomSet,
+            sourceCollection
+        );
+        if (descriptorIds.length === 0) {
+            loading.hide();
+            await showMessage({
+                title: "Update Error",
+                message:
+                    "None of this custom set's elements were found in the source collection.",
+            });
+            return;
+        }
+
+        loading.show("Saving updated custom set...");
+        try {
+            const response = await MmViewCustomSets.session.fetch(
+                `/api/customSets/${encodeURIComponent(this.#savedCustomSet.id)}`,
+                {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        id: this.#savedCustomSet.id,
+                        name: this.#currentCustomSetName,
+                        collectionId,
+                        descriptorIds,
+                        note: this.#savedCustomSet.note || "",
+                    }),
+                }
+            );
+            loading.hide();
+            if (!response.ok) {
+                await this.handleError(response, "Update Error");
+                return;
+            }
+            await showMessage({
+                title: "Custom Set Updated",
+                message: `Custom set "${this.#currentCustomSetName}" has been refreshed from its source collection.`,
+            });
+            window.location.reload();
+        } catch (error) {
+            loading.hide();
+            await showMessage({
+                title: "Update Error",
+                message: error?.message || "Unable to update the custom set.",
+            });
+        } finally {
+            loading.hide();
         }
     };
 
     saveCustomSet = async () => {
-        const name = await this.shadowRoot
+        const result = await this.shadowRoot
             .querySelector("mm-prompt-modal")
             .ask({
                 title: "Save Custom Set",
-                message: "Provide a name for this custom set.",
+                message: "Provide a name and optional note for this custom set.",
                 label: "Custom set name",
                 confirmText: "Save",
+                showNoteInput: true,
             });
-        if (name === null) return;
+        if (result === null) return;
+
+        const name = result.name;
+        const note = result.note || "";
 
         const loading = this.shadowRoot.querySelector("mm-loading");
-        loading.show("Loading settings...");
-
-        let settings;
-        try {
-            settings = await MmMatchProfileSelect.getSettings();
-        } catch (error) {
-            loading.hide();
-            await this.handleError(error);
-            return;
-        }
-        loading.hide();
-        const customSets = settings.customSets || {};
 
         let currentCustomSet;
         try {
@@ -89,7 +195,41 @@ export default class MmViewCustomSet extends HTMLElement {
             return;
         }
 
-        if (name in customSets) {
+        const collectionId = MmViewCustomSets.collectionIdOf(currentCustomSet);
+        const descriptorIds =
+            MmViewCustomSets.descriptorIdsOf(currentCustomSet);
+        if (!collectionId) {
+            await showMessage({
+                title: "Custom Set Error",
+                message:
+                    "This custom set is missing its collection. Select the subset again.",
+            });
+            return;
+        }
+        if (descriptorIds.length === 0) {
+            await showMessage({
+                title: "Custom Set Error",
+                message: "Select at least one element before saving a custom set.",
+            });
+            return;
+        }
+
+        loading.show("Loading custom sets...");
+        let customSets;
+        try {
+            customSets = await MmViewCustomSets.fetchCustomSets();
+        } catch (error) {
+            loading.hide();
+            await showMessage({
+                title: "Save Error",
+                message: error?.message || "Unable to load custom sets.",
+            });
+            return;
+        }
+        loading.hide();
+
+        const existing = customSets[name];
+        if (existing) {
             const shouldOverwrite = await confirmMessage({
                 title: "Overwrite Custom Set",
                 message: `A custom set named "${name}" already exists.`,
@@ -100,26 +240,38 @@ export default class MmViewCustomSet extends HTMLElement {
             }
         }
 
-        customSets[name] = currentCustomSet;
-        const newSettings = {
-            ...settings,
-            customSets: customSets,
+        const body = {
+            name,
+            collectionId,
+            descriptorIds,
+            note,
         };
+        const isUpdate = Boolean(existing?.id);
+        if (isUpdate) body.id = existing.id;
 
         loading.show("Saving custom set...");
         try {
-            const response = await MmMatchProfileSelect.updateSettings(
-                settings,
-                newSettings
+            const response = await MmViewCustomSets.session.fetch(
+                isUpdate
+                    ? `/api/customSets/${encodeURIComponent(existing.id)}`
+                    : "/api/customSets",
+                {
+                    method: isUpdate ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body),
+                }
             );
             loading.hide();
             if (!response.ok) {
-                await this.handleError(response);
+                await this.handleError(response, "Save Error");
                 return;
             }
+            const saved = await response.json();
             await showMessage({
                 title: "Custom Set Saved",
-                message: `Custom set ${name} has been saved.`,
+                message: `Custom set ${name} has been saved (${MmViewCustomSets.formatTimestamp(
+                    saved.created
+                )}).`,
             });
             window.location.href = "./GenerateReport";
         } catch (error) {
@@ -170,12 +322,20 @@ export default class MmViewCustomSet extends HTMLElement {
                     "div",
                     bdoc.id("descriptor-container"),
 
-                    keyPresent
-                        ? null
-                        : bdoc.ele(
-                              "div",
-                              bdoc.class("export-buttons"),
-                              bdoc.ele(
+                    bdoc.ele(
+                        "div",
+                        bdoc.class("export-buttons"),
+                        keyPresent
+                            ? bdoc.ele(
+                                  "button",
+                                  bdoc.id("update-custom-set-button"),
+                                  "Update",
+                                  bdoc.eventListener(
+                                      "click",
+                                      this.updateCustomSet
+                                  )
+                              )
+                            : bdoc.ele(
                                   "button",
                                   bdoc.id("match-collections-button"),
                                   "Save Custom Set",
@@ -184,7 +344,7 @@ export default class MmViewCustomSet extends HTMLElement {
                                       this.saveCustomSet
                                   )
                               )
-                          ),
+                    ),
 
                     bdoc.ele(
                         "mm-element-card",
@@ -232,10 +392,20 @@ export default class MmViewCustomSet extends HTMLElement {
             bdoc.class("top-level-buttons")
         );
 
+        const createdLabel = this.#savedCustomSet?.created
+            ? bdoc.ele(
+                  "p",
+                  bdoc.class("custom-set-date"),
+                  `Created ${MmViewCustomSets.formatTimestamp(
+                      this.#savedCustomSet.created
+                  )}`
+              )
+            : null;
+
         const headerContainer = bdoc.ele(
             "div",
             bdoc.class("top-level-container"),
-            bdoc.ele("h2", topLevelEle.name),
+            bdoc.ele("div", bdoc.ele("h2", topLevelEle.name), createdLabel),
             topLevelButtons
         );
 
