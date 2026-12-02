@@ -148,7 +148,7 @@ class MmSelfRegisterForm extends HTMLElement {
 
             form.reset();
             this.#setMessage(
-                "Confirmation email sent. Confirm your account before signing in."
+                "Confirmation email sent. Check your spam for the email. Confirm your account before signing in."
             );
             this.dispatchEvent(
                 new CustomEvent("registered", {
