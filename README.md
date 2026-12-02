@@ -75,9 +75,26 @@ In the above command `dev` refers to the development server, [https://dev.matchm
 
 > The deployment script automatically sets the right values in `config.js` according to which server is being deployed.
 
+## Diagnosing API Failures
+
+API failures display the backend's `message`. The `requestId` stays available in
+the Network response and error metadata for diagnostics. The shared
+`c/script/api-errors.js` helpers support the older error formats as well as empty or
+HTML error responses. Keep response parsing and error presentation in these helpers
+when adding API calls. Use `readJsonResponse` for successful JSON responses and
+`showApiError` or `getApiErrorMessage` for a component's error UI.
+
+Run offline error-handling and sign-in regression tests with:
+
+```sh
+node --experimental-vm-modules --test tests/*.test.cjs
+```
+
 ## Development Regulation and Pull Requests
 
 In setting up this deployment framework, I (Brandt) have intentionally separated the build and deployment steps. We may set up an automated CI/CD system in the future but I'm deferring that for the moment.
+
+Make sure that before you send a PR to merge into uxstage (we use this instead of main), the config file runs a deployed backend!
 
 As done previously, a commit or PR to the `uxstage` branch will still deploy to `https://uxstage.matchmakeredlabs.net` though we will shut that down once everyone has moved to the new system. We need to discuss how we plan to manage branches, PRs, and so forth.
 
