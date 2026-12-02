@@ -13,6 +13,8 @@ export default class MmUploadCollectionForm extends HTMLElement {
 
     #isSubmitting = false;
 
+    #projectLoadId = 0;
+
     attributeChangedCallback(name, oldValue, newValue) {
         if (name === "parent-element") {
             this.#parentElement = JSON.parse(newValue);
@@ -83,7 +85,7 @@ export default class MmUploadCollectionForm extends HTMLElement {
 
         const projectId = formData.get("project");
         const file = formData.get("file");
-        const fileType = file.name.split(".").pop();
+        const fileType = file.name.split(".").pop().toLowerCase();
         const fileTypeToMIMEType = {
             json: "application/json",
             csv: "text/csv",
@@ -118,17 +120,48 @@ export default class MmUploadCollectionForm extends HTMLElement {
         );
     };
 
-    #fetchProjects = async () => {
-        const cachedAcl = MmUploadCollectionForm.session.getCachedAcl();
-        if ("admin" in cachedAcl) {
-            return await MmProjects.fetchProjects();
+    reset = () => {
+        this.getInnerForm().reset();
+        this.shadowRoot.getElementById("file-name").textContent =
+            "File format must be JSON or CSV";
+    };
+
+    loadProjects = async () => {
+        const loadId = ++this.#projectLoadId;
+        const projectSelect = this.shadowRoot.getElementById("project");
+        const placeholder = bdoc.ele(
+            "option",
+            bdoc.attr("value", ""),
+            bdoc.attr("disabled", "true"),
+            bdoc.attr("selected", "true"),
+            "Loading projects..."
+        );
+        projectSelect.replaceChildren(placeholder);
+
+        try {
+            const projects = (await MmProjects.fetchProjects()).filter(
+                (project) => project._canWriteDescriptors
+            );
+            if (loadId !== this.#projectLoadId) return;
+
+            placeholder.textContent = projects.length
+                ? "Select a project"
+                : "No projects available for import";
+            projects.forEach((project) => {
+                bdoc.append(
+                    projectSelect,
+                    bdoc.ele(
+                        "option",
+                        bdoc.attr("value", project.id),
+                        project.name || project.id
+                    )
+                );
+            });
+        } catch (error) {
+            if (loadId !== this.#projectLoadId) return;
+            placeholder.textContent =
+                "Unable to load projects. Reopen to retry.";
         }
-        return Object.keys(cachedAcl)
-            .filter((key) => cachedAcl[key].includes("WriteDescriptor"))
-            .map((key) => ({
-                id: key,
-                name: key,
-            }));
     };
 
     #renderFormGroups = () => {
@@ -159,17 +192,22 @@ export default class MmUploadCollectionForm extends HTMLElement {
                     bdoc.attr("id", "file"),
                     bdoc.attr("name", "file"),
                     bdoc.attr("accept", ".json,.csv"),
+                    bdoc.attr("required", "true"),
                     bdoc.eventListener("change", ({ target }) => {
                         const file = target.files[0];
                         const fileNameDisplay =
                             this.shadowRoot.getElementById("file-name");
-                        const fileType = file.name.split(".").pop();
+                        fileNameDisplay.textContent =
+                            "File format must be JSON or CSV";
+                        if (!file) return;
+
+                        const fileType = file.name.split(".").pop().toLowerCase();
                         if (fileType !== "json" && fileType !== "csv") {
                             alert("Please select a JSON or CSV file.");
                             target.value = "";
                             return;
                         }
-                        fileNameDisplay.innerHTML = file.name;
+                        fileNameDisplay.textContent = file.name;
                     })
                 )
             ),
@@ -192,15 +230,7 @@ export default class MmUploadCollectionForm extends HTMLElement {
             )
         );
 
-        this.#fetchProjects().then((projects) => {
-            const projectSelect = this.shadowRoot.querySelector("#project");
-            projects.forEach((project) => {
-                bdoc.append(
-                    projectSelect,
-                    bdoc.ele("option", bdoc.attr("value", project.id), project.name)
-                );
-            });
-        });
+        this.loadProjects();
     };
 
     connectedCallback() {
