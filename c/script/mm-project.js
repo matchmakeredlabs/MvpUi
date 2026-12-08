@@ -316,6 +316,40 @@ export default class MmProject extends HTMLElement {
             "div",
             bdoc.id("description-container")
         );
+        const lockedCheckbox = bdoc.ele(
+            "input",
+            bdoc.attr("type", "checkbox"),
+            project.locked ? bdoc.attr("checked") : "",
+            this.#permissions.has("update")
+                ? null
+                : bdoc.attr("disabled", "true"),
+            bdoc.eventListener("change", async (e) => {
+                const locked = e.target.checked;
+                try {
+                    await MmProject.updateProject(projectId, {
+                        ...project,
+                        locked,
+                    });
+                    this.#project.locked = locked;
+                } catch {
+                    e.target.checked = !locked;
+                }
+            })
+        );
+
+        const lockedRow = bdoc.ele(
+            "div",
+            bdoc.attr(
+                "style",
+                "display: flex; align-items: center; gap: 0.4em; margin-top: 0.5em;"
+            ),
+            lockedCheckbox,
+            bdoc.ele(
+                "label",
+                "Locked (collections in this project are read-only)"
+            )
+        );
+
         const infoContainer = bdoc.ele(
             "div",
             bdoc.class("info-container"),
@@ -329,6 +363,7 @@ export default class MmProject extends HTMLElement {
                       )
                   )
                 : null,
+            lockedRow,
             descriptionContainer
         );
 

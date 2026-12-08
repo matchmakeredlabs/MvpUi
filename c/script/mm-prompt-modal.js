@@ -3,6 +3,7 @@ import "./mm-modal.js";
 export default class MmPromptModal extends HTMLElement {
     #modal;
     #input;
+    #selectInput;
     #noteInput;
     #error;
     #resolve;
@@ -36,9 +37,12 @@ export default class MmPromptModal extends HTMLElement {
         showNoteInput = false,
         showValueInput = true,
         defaultValue = "",
+        selectOptions = null,
+        selectLabel = "Select",
     } = {}) {
         this.#settle(null);
         this.#input = null;
+        this.#selectInput = null;
         this.#noteInput = null;
 
         const form = document.createElement("form");
@@ -57,7 +61,27 @@ export default class MmPromptModal extends HTMLElement {
             form.append(copy);
         }
 
-        if (showValueInput) {
+        if (Array.isArray(selectOptions) && selectOptions.length > 0) {
+            const selectLabelEle = document.createElement("label");
+            selectLabelEle.style.display = "grid";
+            selectLabelEle.style.gap = "0.25rem";
+            selectLabelEle.textContent = selectLabel;
+
+            this.#selectInput = document.createElement("select");
+            this.#selectInput.style.fontFamily = "inherit";
+            for (const option of selectOptions) {
+                const opt =
+                    typeof option === "string"
+                        ? { value: option, label: option }
+                        : option;
+                const optionEle = document.createElement("option");
+                optionEle.value = opt.value;
+                optionEle.textContent = opt.label ?? opt.value;
+                this.#selectInput.append(optionEle);
+            }
+            selectLabelEle.append(this.#selectInput);
+            form.append(selectLabelEle);
+        } else if (showValueInput) {
             const inputLabel = document.createElement("label");
             inputLabel.style.display = "grid";
             inputLabel.style.gap = "0.25rem";
@@ -115,8 +139,17 @@ export default class MmPromptModal extends HTMLElement {
 
         form.addEventListener("submit", (event) => {
             event.preventDefault();
-            const value = this.#input ? this.#input.value.trim() : "";
-            if (showValueInput) {
+            const value = this.#selectInput
+                ? this.#selectInput.value
+                : this.#input
+                  ? this.#input.value.trim()
+                  : "";
+            if (this.#selectInput) {
+                if (!value) {
+                    this.#error.textContent = "A selection is required.";
+                    return;
+                }
+            } else if (showValueInput) {
                 if (!value) {
                     this.#error.textContent = "A value is required.";
                     this.#input.focus();
@@ -148,7 +181,7 @@ export default class MmPromptModal extends HTMLElement {
 
         this.#modal.show();
         requestAnimationFrame(() =>
-            (this.#input || this.#noteInput)?.focus()
+            (this.#input || this.#selectInput || this.#noteInput)?.focus()
         );
         return result;
     }

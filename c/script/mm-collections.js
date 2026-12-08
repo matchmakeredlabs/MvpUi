@@ -1,7 +1,10 @@
 import bdoc from "./bdoc.js";
 import config from "/config.js";
 import bsession from "./bsession.js";
+import MmProjects from "./mm-projects.js";
+import { showMessage } from "./mm-message-modal.js";
 import "./mm-tooltip.js";
+import "./mm-prompt-modal.js";
 
 export default class MmCollections extends HTMLElement {
     static session = new bsession(config.backEndUrl, config.sessionTag);
@@ -161,6 +164,183 @@ export default class MmCollections extends HTMLElement {
         return await response.json();
     };
 
+    static isAdmin = () => {
+        const acl = MmCollections.session.getCachedAcl();
+        return !!acl && "admin" in acl;
+    };
+
+    static isLocked = (item) => item?._projectLocked === true;
+
+    // Projects flagged "locked" hold read-only collections. Only projects the
+    // user can read are returned.
+    static getLockedProjects = async () => {
+        const projects = await MmProjects.fetchProjects().catch(() => []);
+        return (projects || []).filter((project) => project.locked === true);
+    };
+
+    // Projects the user can write descriptors into, excluding locked projects.
+    // Used as unlock targets. Only admins can unlock, so non-admins get an
+    // empty list here.
+    static getUnlockedWritableProjects = async () => {
+        if (!MmCollections.isAdmin()) return [];
+        const projects = await MmProjects.fetchProjects().catch(() => []);
+        return (projects || []).filter((project) => project.locked !== true);
+    };
+
+    // Transfers a collection to another project by updating _projectId on its
+    // root descriptor. The backend propagates the change to all descriptors.
+    static transferCollectionToProject = async (collectionId, projectId) => {
+        const response = await MmCollections.session.fetch(
+            `/api/collections/${encodeURIComponent(collectionId)}`
+        );
+        if (!response.ok) return Promise.reject(response);
+        const descriptors = (await response.json()).collection || [];
+        const root =
+            descriptors.find((descriptor) => descriptor.id === collectionId) ||
+            descriptors[0];
+        if (!root) {
+            return Promise.reject(new Error("Collection not found."));
+        }
+
+        const updateResponse = await MmCollections.session.fetch(
+            "/api/descriptors",
+            {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ...root, _projectId: projectId }),
+            }
+        );
+        if (!updateResponse.ok) return Promise.reject(updateResponse);
+        return updateResponse;
+    };
+
+    // Locks (transfers to a locked project) or unlocks (transfers to a writable
+    // project) a collection. Returns { projectId, locked } on success, null on cancel.
+    static setCollectionLocked = async (collection, locked, promptModal) => {
+        try {
+            let projectId = null;
+            if (locked) {
+                const lockedProjects = await MmCollections.getLockedProjects();
+                if (lockedProjects.length === 0) {
+                    await showMessage({
+                        title: "No Locked Project",
+                        message:
+                            "No project is designated for locked collections. Set \"locked\" on a project first.",
+                    });
+                    return null;
+                }
+                const result = await promptModal.ask({
+                    title: "Lock Collection",
+                    message: `Transfer "${collection.name}" to a locked project. It will become read-only for everyone except admins.`,
+                    selectLabel: "Locked project",
+                    selectOptions: lockedProjects.map((project) => ({
+                        value: project.id,
+                        label: project.name || project.id,
+                    })),
+                    confirmText: "Lock",
+                    cancelText: "Cancel",
+                });
+                if (!result) return null;
+                projectId = result;
+            } else {
+                const targets =
+                    await MmCollections.getUnlockedWritableProjects();
+                if (targets.length === 0) {
+                    await showMessage({
+                        title: "No Target Project",
+                        message:
+                            "There are no unlocked projects available to receive this collection.",
+                    });
+                    return null;
+                }
+                const result = await promptModal.ask({
+                    title: "Unlock Collection",
+                    message: `Transfer "${collection.name}" to a project where it can be edited.`,
+                    selectLabel: "Project",
+                    selectOptions: targets.map((project) => ({
+                        value: project.id,
+                        label: project.name || project.id,
+                    })),
+                    confirmText: "Unlock",
+                    cancelText: "Cancel",
+                });
+                if (!result) return null;
+                projectId = result;
+            }
+
+            await MmCollections.transferCollectionToProject(
+                collection.id,
+                projectId
+            );
+            return { projectId, locked };
+        } catch (error) {
+            let message = "Unable to update the collection's project.";
+            try {
+                const body = await error?.json?.();
+                message =
+                    body?.log?.[0]?.message ||
+                    body?.error ||
+                    body?.message ||
+                    error?.message ||
+                    message;
+            } catch {}
+            await showMessage({ title: "Lock Error", message });
+            return null;
+        }
+    };
+
+    // Renders the lock status / lock-unlock control for a collection row.
+    // onChanged(projectId, locked) is called after a successful transfer so the
+    // caller can update its local data and re-render.
+    static renderLockCell = (item, promptModal, onChanged) => {
+        const locked = MmCollections.isLocked(item);
+
+        if (locked) {
+            const cells = [bdoc.ele("span", "🔒 Locked")];
+            if (MmCollections.isAdmin()) {
+                cells.push(
+                    bdoc.ele(
+                        "button",
+                        "Unlock",
+                        bdoc.attr(
+                            "style",
+                            "cursor: pointer; margin-left: 0.5em;"
+                        ),
+                        bdoc.eventListener("click", async () => {
+                            const result = await MmCollections.setCollectionLocked(
+                                item,
+                                false,
+                                promptModal
+                            );
+                            if (result)
+                                onChanged(result.projectId, result.locked);
+                        })
+                    )
+                );
+            }
+            return cells;
+        }
+
+        if (!item._canUpdate) return [];
+
+        return [
+            bdoc.ele(
+                "button",
+                "Lock",
+                bdoc.attr("style", "cursor: pointer;"),
+                bdoc.eventListener("click", async () => {
+                    const result = await MmCollections.setCollectionLocked(
+                        item,
+                        true,
+                        promptModal
+                    );
+                    if (result)
+                        onChanged(result.projectId, result.locked);
+                })
+            ),
+        ];
+    };
+
     connectedCallback() {
         bdoc.append(
             this.shadowRoot,
@@ -195,6 +375,7 @@ export default class MmCollections extends HTMLElement {
                 ),
                 bdoc.attr("display-properties", "subject,publisher,note")
             ),
+            bdoc.ele("mm-prompt-modal"),
             bdoc.ele(
                 "script",
                 bdoc.attr("type", "module"),
@@ -242,6 +423,16 @@ export default class MmCollections extends HTMLElement {
         customElements.whenDefined("mm-filter-table").then(() => {
             const filterTable =
                 this.shadowRoot.querySelector("mm-filter-table");
+            const promptModal = this.shadowRoot.querySelector(
+                "mm-prompt-modal"
+            );
+
+            const onLockChanged = (collection) => (projectId, locked) => {
+                collection._projectId = projectId;
+                collection._projectLocked = locked;
+                collection._canUpdate = !locked;
+                filterTable.loadData(collections);
+            };
 
             const attrOrNull = (attr) => (collection) => {
                 let currentValue = collection[attr];
@@ -293,6 +484,16 @@ export default class MmCollections extends HTMLElement {
                         `${percent}%`
                     );
                 },
+                Lock: (collection) =>
+                    bdoc.ele(
+                        "td",
+                        bdoc.attr("style", "white-space: nowrap;"),
+                        ...MmCollections.renderLockCell(
+                            collection,
+                            promptModal,
+                            onLockChanged(collection)
+                        )
+                    ),
             });
 
             const sortPotentiallyNull = (attr) => (a, b) => {

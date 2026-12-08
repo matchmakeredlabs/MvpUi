@@ -119,10 +119,24 @@ export default class ManageCollections extends HTMLElement {
                 )
             );
 
+            const promptModal = this.shadowRoot.querySelector(
+                "mm-prompt-modal"
+            );
+
+            const onLockChanged = (collection) => (projectId, locked) => {
+                collection._projectId = projectId;
+                collection._projectLocked = locked;
+                collection._canUpdate = !locked;
+                const index = editableCollections.indexOf(collection);
+                if (locked && index > -1) {
+                    editableCollections.splice(index, 1);
+                } else if (!locked && index === -1) {
+                    editableCollections.push(collection);
+                }
+                filterTable.loadData(editableCollections);
+            };
+
             const editNote = async (collection) => {
-                const promptModal = this.shadowRoot.querySelector(
-                    "mm-prompt-modal"
-                );
                 try {
                     const note = await MmCollections.editCollectionNote(
                         collection,
@@ -183,6 +197,16 @@ export default class ManageCollections extends HTMLElement {
                     const percent = collection.percentDescribed;
                     return `${percent}%`;
                 },
+                Lock: (collection) =>
+                    bdoc.ele(
+                        "td",
+                        bdoc.attr("style", "white-space: nowrap;"),
+                        ...MmCollections.renderLockCell(
+                            collection,
+                            promptModal,
+                            onLockChanged(collection)
+                        )
+                    ),
             });
 
             filterTable.generateCols = filterTableCols;

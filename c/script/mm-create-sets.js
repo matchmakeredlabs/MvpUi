@@ -137,10 +137,18 @@ export default class MmCreateSets extends HTMLElement {
 
             filterTable.addCustomHeaderElements([createSetButton]);
 
+            const promptModal = this.shadowRoot.querySelector(
+                "mm-prompt-modal"
+            );
+
+            const onLockChanged = (collection) => (projectId, locked) => {
+                collection._projectId = projectId;
+                collection._projectLocked = locked;
+                collection._canUpdate = !locked;
+                filterTable.loadData(collections);
+            };
+
             const editNote = async (collection) => {
-                const promptModal = this.shadowRoot.querySelector(
-                    "mm-prompt-modal"
-                );
                 try {
                     const note = await MmCollections.editCollectionNote(
                         collection,
@@ -229,6 +237,16 @@ export default class MmCreateSets extends HTMLElement {
                     const percent = collection.percentDescribed;
                     return `${percent}%`;
                 },
+                Lock: (collection) =>
+                    bdoc.ele(
+                        "td",
+                        bdoc.attr("style", "white-space: nowrap;"),
+                        ...MmCollections.renderLockCell(
+                            collection,
+                            promptModal,
+                            onLockChanged(collection)
+                        )
+                    ),
             });
 
             const sortPotentiallyNull = (attr) => (a, b) => {

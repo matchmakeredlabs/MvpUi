@@ -4,6 +4,7 @@ import bsession from "./bsession.js";
 import MmViewCustomSets from "./mm-view-custom-sets.js";
 import MmCollections from "./mm-collections.js";
 import "./mm-loading.js";
+import "./mm-prompt-modal.js";
 
 class MmMatchSets extends HTMLElement {
     static session = new bsession(config.backEndUrl, config.sessionTag);
@@ -255,7 +256,8 @@ class MmMatchSets extends HTMLElement {
                 "script",
                 bdoc.attr("type", "module"),
                 bdoc.attr("src", "/c/script/mm-match-profile-modal.js")
-            )
+            ),
+            bdoc.ele("mm-prompt-modal")
         );
 
         this.#fetchData();
@@ -483,6 +485,8 @@ class MmMatchSets extends HTMLElement {
             }
         };
 
+        const promptModal = this.shadowRoot.querySelector("mm-prompt-modal");
+
         const collectionsFilterTableContainer = this.shadowRoot.getElementById(
             "collections-filter-table-container"
         );
@@ -507,6 +511,17 @@ class MmMatchSets extends HTMLElement {
                 );
 
                 bdoc.append(collectionsFilterTableContainer, collectionsTable);
+
+                const onCollectionLockChanged = (collection) => (
+                    projectId,
+                    locked
+                ) => {
+                    collection._projectId = projectId;
+                    collection._projectLocked = locked;
+                    collection._canUpdate = !locked;
+                    collectionsTable.loadData(this.#collections);
+                };
+
                 // to change table height to prevent scrolling
                 collectionsTable.addCustomStylesheets(
                     "/c/res/mm-match-sets.css"
@@ -599,6 +614,16 @@ class MmMatchSets extends HTMLElement {
                         bdoc.ele(
                             "td",
                             `${collection.percentDescribed}%`
+                        ),
+                    Lock: (collection) =>
+                        bdoc.ele(
+                            "td",
+                            bdoc.attr("style", "white-space: nowrap;"),
+                            ...MmCollections.renderLockCell(
+                                collection,
+                                promptModal,
+                                onCollectionLockChanged(collection)
+                            )
                         ),
                 });
 
@@ -909,6 +934,14 @@ class MmMatchSets extends HTMLElement {
                         bdoc.ele(
                             "td",
                             `${customSet.percentDescribed}%`
+                        ),
+                    Lock: (customSet) =>
+                        bdoc.ele(
+                            "td",
+                            bdoc.attr("style", "white-space: nowrap;"),
+                            customSet._projectLocked === true
+                                ? "🔒 Locked"
+                                : ""
                         ),
                 });
 

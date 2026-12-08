@@ -383,6 +383,58 @@ export default class EditCollection extends HTMLElement {
                 );
             };
             if (topLevelEle._canUpdate) {
+                const promptModal = this.shadowRoot.querySelector(
+                    "mm-prompt-modal"
+                );
+                bdoc.append(
+                    topLevelButtons,
+                    bdoc.ele(
+                        "button",
+                        "Lock",
+                        bdoc.attr(
+                            "style",
+                            "background-color: #4a90e2; color: white; cursor: pointer; border: none; border-radius: 2px; background-image: none; width: auto; height: auto; padding: 0 6px;"
+                        ),
+                        bdoc.eventListener("click", async () => {
+                            const result =
+                                await MmCollections.setCollectionLocked(
+                                    topLevelEle,
+                                    true,
+                                    promptModal
+                                );
+                            if (result) window.location.reload();
+                        })
+                    )
+                );
+            }
+
+            if (MmCollections.isLocked(topLevelEle) && MmCollections.isAdmin()) {
+                const promptModal = this.shadowRoot.querySelector(
+                    "mm-prompt-modal"
+                );
+                bdoc.append(
+                    topLevelButtons,
+                    bdoc.ele(
+                        "button",
+                        "Unlock",
+                        bdoc.attr(
+                            "style",
+                            "background-color: #4a90e2; color: white; cursor: pointer; border: none; border-radius: 2px; background-image: none; width: auto; height: auto; padding: 0 6px;"
+                        ),
+                        bdoc.eventListener("click", async () => {
+                            const result =
+                                await MmCollections.setCollectionLocked(
+                                    topLevelEle,
+                                    false,
+                                    promptModal
+                                );
+                            if (result) window.location.reload();
+                        })
+                    )
+                );
+            }
+
+            if (topLevelEle._canUpdate) {
                 bdoc.append(
                     topLevelButtons,
                     bdoc.ele(

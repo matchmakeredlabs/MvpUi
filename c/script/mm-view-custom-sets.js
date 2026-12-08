@@ -399,6 +399,8 @@ export default class MmViewCustomSets extends HTMLElement {
             });
 
             MmCollections.normalizeProjectIdSet(summarizedCustomSet);
+            summarizedCustomSet._projectLocked =
+                customSet.descriptors?.[0]?._projectLocked === true;
             summarizedCustomSet.created = customSet.created || "";
             summarizedCustomSet.updated = customSet.updated || "";
             summarizedCustomSet.id = customSet.id || "";
@@ -709,6 +711,14 @@ export default class MmViewCustomSets extends HTMLElement {
                             "td",
                             bdoc.attr("style", "text-align: center;"),
                             `${customSet.percentDescribed}%`
+                        ),
+                    Lock: (customSet) =>
+                        bdoc.ele(
+                            "td",
+                            bdoc.attr("style", "white-space: nowrap;"),
+                            customSet._projectLocked === true
+                                ? "🔒 Locked"
+                                : ""
                         ),
                     Actions: (item) =>
                         bdoc.ele(
