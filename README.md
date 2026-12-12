@@ -100,8 +100,11 @@ As done previously, a commit or PR to the `uxstage` branch will still deploy to 
 
 ## Housekeeping
 
-As of November 2026, I (Brandt) still have some housekeeping tasks.
+As of December 2026, I (Brandt) still have some housekeeping tasks.
 
 * Get rid of the extra "c/" directory in the deployed front-end site. It was there for when the front-end and back-end were hosted by the same server and now it's just awkward. The files in "c/" should just move to the root.
 * Move all sources to a "src/" directory so that the root doesn't have a mix of source files and build scripts as it does now.
 * Put a redirect to www.matchmakeredlabs.net at the root of both back-end servers.
+* Remove the need for app_base_url and app_base_urls in the back-end configuration.
+* Upgrade to the latest AccessControl classes.
+* Remove lingering NewtonSoft JSON code in the back end.
