@@ -141,10 +141,16 @@ export default class MmCreateSets extends HTMLElement {
                 "mm-prompt-modal"
             );
 
-            const onLockChanged = (collection) => (projectId, locked) => {
+            const onLockChanged = (collection) => (
+                projectId,
+                locked,
+                projectLocked
+            ) => {
                 collection._projectId = projectId;
-                collection._projectLocked = locked;
-                collection._canUpdate = !locked;
+                collection._projectLocked = projectLocked;
+                collection._locked = locked;
+                collection._canUpdate =
+                    !(locked || projectLocked) || MmCollections.isAdmin();
                 filterTable.loadData(collections);
             };
 

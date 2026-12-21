@@ -123,14 +123,20 @@ export default class ManageCollections extends HTMLElement {
                 "mm-prompt-modal"
             );
 
-            const onLockChanged = (collection) => (projectId, locked) => {
+            const onLockChanged = (collection) => (
+                projectId,
+                locked,
+                projectLocked
+            ) => {
                 collection._projectId = projectId;
-                collection._projectLocked = locked;
-                collection._canUpdate = !locked;
+                collection._projectLocked = projectLocked;
+                collection._locked = locked;
+                collection._canUpdate =
+                    !(locked || projectLocked) || MmCollections.isAdmin();
                 const index = editableCollections.indexOf(collection);
-                if (locked && index > -1) {
+                if (!collection._canUpdate && index > -1) {
                     editableCollections.splice(index, 1);
-                } else if (!locked && index === -1) {
+                } else if (collection._canUpdate && index === -1) {
                     editableCollections.push(collection);
                 }
                 filterTable.loadData(editableCollections);

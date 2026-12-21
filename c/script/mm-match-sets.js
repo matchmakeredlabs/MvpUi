@@ -514,11 +514,14 @@ class MmMatchSets extends HTMLElement {
 
                 const onCollectionLockChanged = (collection) => (
                     projectId,
-                    locked
+                    locked,
+                    projectLocked
                 ) => {
                     collection._projectId = projectId;
-                    collection._projectLocked = locked;
-                    collection._canUpdate = !locked;
+                    collection._projectLocked = projectLocked;
+                    collection._locked = locked;
+                    collection._canUpdate =
+                        !(locked || projectLocked) || MmCollections.isAdmin();
                     collectionsTable.loadData(this.#collections);
                 };
 
@@ -939,7 +942,7 @@ class MmMatchSets extends HTMLElement {
                         bdoc.ele(
                             "td",
                             bdoc.attr("style", "white-space: nowrap;"),
-                            customSet._projectLocked === true
+                            MmCollections.isLocked(customSet)
                                 ? "🔒 Locked"
                                 : ""
                         ),

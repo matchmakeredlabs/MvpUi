@@ -382,7 +382,10 @@ export default class EditCollection extends HTMLElement {
                     removeElementButton
                 );
             };
-            if (topLevelEle._canUpdate) {
+            if (
+                topLevelEle._canUpdate &&
+                !MmCollections.isLocked(topLevelEle)
+            ) {
                 const promptModal = this.shadowRoot.querySelector(
                     "mm-prompt-modal"
                 );

@@ -401,6 +401,8 @@ export default class MmViewCustomSets extends HTMLElement {
             MmCollections.normalizeProjectIdSet(summarizedCustomSet);
             summarizedCustomSet._projectLocked =
                 customSet.descriptors?.[0]?._projectLocked === true;
+            summarizedCustomSet._locked =
+                customSet.descriptors?.[0]?._locked === true;
             summarizedCustomSet.created = customSet.created || "";
             summarizedCustomSet.updated = customSet.updated || "";
             summarizedCustomSet.id = customSet.id || "";
@@ -716,7 +718,7 @@ export default class MmViewCustomSets extends HTMLElement {
                         bdoc.ele(
                             "td",
                             bdoc.attr("style", "white-space: nowrap;"),
-                            customSet._projectLocked === true
+                            MmCollections.isLocked(customSet)
                                 ? "🔒 Locked"
                                 : ""
                         ),
