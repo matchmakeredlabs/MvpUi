@@ -388,7 +388,7 @@ export default class MmCollections extends HTMLElement {
                 ),
                 bdoc.attr(
                     "sort-properties",
-                    "Name,Subject,Publisher,Project,Described,Note"
+                    "Name,Subject,Publisher,Project,Described,Note,Lock"
                 ),
                 bdoc.attr("display-properties", "subject,publisher,note")
             ),
@@ -541,6 +541,9 @@ export default class MmCollections extends HTMLElement {
                     const bNote = b.note || "";
                     return aNote.localeCompare(bNote);
                 },
+                ["Lock"]: (a, b) =>
+                    Number(MmCollections.isLocked(a)) -
+                    Number(MmCollections.isLocked(b)),
             };
 
             filterTable.generateFilterOptions = (_displayElements, filters, selectedOptions, root) => {

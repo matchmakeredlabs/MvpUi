@@ -118,6 +118,11 @@ export default class mmxAuth {
         menuButton.setAttribute("aria-haspopup", "true");
         menuButton.setAttribute("aria-expanded", "false");
 
+        const menuArrow = document.createElement("span");
+        menuArrow.className = "account-menu-arrow";
+        menuArrow.setAttribute("aria-hidden", "true");
+        menuButton.appendChild(menuArrow);
+
         const menuItems = document.createElement("div");
         menuItems.className = "account-menu-items";
         menuItems.setAttribute("role", "menu");
