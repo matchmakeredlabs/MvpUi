@@ -254,8 +254,8 @@ export default class MmCreateElementForm extends HTMLElement {
     #getTooltipButton = (tooltipText) => {
         const tooltipButton = bdoc.ele(
             "div",
-            bdoc.class("info-button"),
-            "i",
+            bdoc.class("info-button info-button-plain"),
+            "ⓘ",
 
             bdoc.attr("style", "display: inline-block;"),
             bdoc.attr("slot", "tooltip-button")
