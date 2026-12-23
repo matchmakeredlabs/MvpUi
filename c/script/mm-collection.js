@@ -26,6 +26,7 @@ class MmCollection extends HTMLElement {
         renderInline: true,
         placeLeft: false,
         editableName: false,
+        nameAsTitle: false,
         generateCustomDescriptorElement: () => {},
         onNameCommit: async () => {},
     };
@@ -610,7 +611,12 @@ class MmCollection extends HTMLElement {
 
         const nameSpan = bdoc.ele(
             "span",
-            bdoc.class("descriptor-name"),
+            bdoc.class(
+                "descriptor-name" +
+                    (origin.customDescriptorEleOptions.nameAsTitle
+                        ? " descriptor-name-title"
+                        : "")
+            ),
             cn.name || ""
         );
         const metaText = MmCollection.generateDescriptorMeta(cn);

@@ -183,6 +183,10 @@ export default class MmCreateElementForm extends HTMLElement {
         );
     };
 
+    reset = () => {
+        this.#renderFormGroups();
+    };
+
     #generateUrl = async (event) => {
         const button = event.currentTarget;
         const urlInput = this.shadowRoot.querySelector("#url");

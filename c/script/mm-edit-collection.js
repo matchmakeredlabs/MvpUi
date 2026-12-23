@@ -247,6 +247,29 @@ export default class EditCollection extends HTMLElement {
                     bdoc.attr("value", JSON.stringify(elementObj))
                 );
             };
+            const getNextChildUrl = (element) => {
+                const otherChildren = element._intHasPart.map(
+                    (_intId) => collectionEle.descriptors[_intId]
+                );
+                let highestChildUrlEnding = 1;
+                for (const child of otherChildren) {
+                    if (child && child.url) {
+                        const urlEnding = parseInt(child.url.split("/").pop());
+
+                        if (
+                            !isNaN(urlEnding) &&
+                            urlEnding >= highestChildUrlEnding
+                        ) {
+                            highestChildUrlEnding = urlEnding + 1;
+                        }
+                    }
+                }
+
+                return `${element.url}${
+                    element.url.endsWith("/") ? "" : "/"
+                }${highestChildUrlEnding}`;
+            };
+
             const generateCustomDescriptorElement = (element, isRoot) => {
                 const addElementButton = bdoc.ele(
                     "button",
@@ -260,33 +283,19 @@ export default class EditCollection extends HTMLElement {
                             "mm-create-element-modal"
                         );
 
-                        const otherChildren = element._intHasPart.map(
-                            (_intId) => collectionEle.descriptors[_intId]
-                        );
-                        let highestChildUrlEnding = 1;
-                        for (const child of otherChildren) {
-                            if (child.url) {
-                                const urlEnding = parseInt(
-                                    child.url.split("/").pop()
-                                );
-
-                                if (
-                                    !isNaN(urlEnding) &&
-                                    urlEnding >= highestChildUrlEnding
-                                ) {
-                                    highestChildUrlEnding = urlEnding + 1;
-                                }
-                            }
-                        }
+                        const newUrl = getNextChildUrl(element);
 
                         createModal.onSuccess = (variables, response) => {
                             const descriptor = response.descriptors[0];
                             collectionEle.addNewDescriptor(descriptor, element);
+                            createModal.setAttribute(
+                                "parent-element",
+                                JSON.stringify({
+                                    ...element,
+                                    urlDefault: getNextChildUrl(element),
+                                })
+                            );
                         };
-
-                        const newUrl = `${element.url}${
-                            element.url.endsWith("/") ? "" : "/"
-                        }${highestChildUrlEnding}`;
 
                         bdoc.append(
                             createModal,
@@ -492,6 +501,7 @@ export default class EditCollection extends HTMLElement {
             collectionEle.customDescriptorEleOptions = {
                 generateCustomDescriptorElement,
                 renderInline: false,
+                nameAsTitle: true,
             };
 
             collectionEle.select = select;
