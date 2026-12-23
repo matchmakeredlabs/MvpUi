@@ -4,6 +4,12 @@ main {
     padding-bottom: 1em; // Replace (size of footer) with the actual height of your footer.
 }
 
+// Consistent page margins for all top-level pages
+#frame > main {
+    padding-left: 2em;
+    padding-right: 2em;
+}
+
 // Assign this to <main> or something with a specified height.
 .mm_columns {
     display: flex;

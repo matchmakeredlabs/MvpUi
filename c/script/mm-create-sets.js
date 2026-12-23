@@ -30,7 +30,6 @@ export default class MmCreateSets extends HTMLElement {
             ),
             bdoc.ele(
                 "div",
-                bdoc.attr("style", "padding-left:2em;"),
                 bdoc.class("create-sets-header"),
 
                 bdoc.ele("h2", "Create Custom Set from Collection")

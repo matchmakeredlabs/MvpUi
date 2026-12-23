@@ -27,7 +27,7 @@ class MmAdminTools extends HTMLElement {
             bdoc.ele(
                 "h2",
                 "Create",
-                bdoc.attr("style", "margin-left: 1.5em; margin-top: 40px;")
+                bdoc.attr("style", "margin-top: 40px;")
             ),
 
             bdoc.ele(

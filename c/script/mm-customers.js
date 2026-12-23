@@ -86,11 +86,7 @@ export default class MmCustomers extends HTMLElement {
             bdoc.ele(
                 "div",
                 bdoc.class("header-container"),
-                bdoc.ele(
-                    "h2",
-                    "Organizations",
-                    bdoc.attr("style", "margin-left: 1.5em")
-                ),
+                bdoc.ele("h2", "Organizations"),
                 MmCustomers.canCreateCustomers()
                     ? bdoc.ele(
                           "button",

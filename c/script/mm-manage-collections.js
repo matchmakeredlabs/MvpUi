@@ -30,12 +30,7 @@ export default class ManageCollections extends HTMLElement {
                 bdoc.attr("rel", "stylesheet"),
                 bdoc.attr("href", "/c/res/mm-manage-collections.css")
             ),
-            bdoc.ele(
-                "div",
-                bdoc.attr("style", "padding-left:2em;"),
-
-                bdoc.ele("h2", "Manage Collections")
-            ),
+            bdoc.ele("h2", "Manage Collections"),
             bdoc.ele(
                 "mm-filter-table",
                 bdoc.attr("filter-properties", "subject,publisher,_projectId,note"),

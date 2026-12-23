@@ -136,11 +136,7 @@ export default class MmGroups extends HTMLElement {
                 ? bdoc.ele(
                       "div",
                       bdoc.class("header-container"),
-                      bdoc.ele(
-                          "h2",
-                          "My Groups",
-                          bdoc.attr("style", "margin-left: 1.5em")
-                      ),
+                      bdoc.ele("h2", "My Groups"),
                       bdoc.ele(
                           "button",
                           bdoc.attr("id", "create-group-button"),
@@ -151,11 +147,7 @@ export default class MmGroups extends HTMLElement {
                 : bdoc.ele(
                       "div",
                       bdoc.class("header-container"),
-                      bdoc.ele(
-                          "h2",
-                          "My Groups",
-                          bdoc.attr("style", "margin-left: 1.5em")
-                      )
+                      bdoc.ele("h2", "My Groups")
                   ),
             bdoc.ele(
                 "mm-filter-table",

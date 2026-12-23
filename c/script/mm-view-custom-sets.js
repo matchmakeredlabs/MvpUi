@@ -37,12 +37,7 @@ export default class MmViewCustomSets extends HTMLElement {
                 bdoc.attr("rel", "stylesheet"),
                 bdoc.attr("href", "/c/res/mm-view-custom-sets.css")
             ),
-            bdoc.ele(
-                "div",
-                bdoc.attr("style", "padding-left:2em;"),
-
-                bdoc.ele("h2", "Custom Sets")
-            ),
+            bdoc.ele("h2", "Custom Sets"),
             bdoc.ele(
                 "div",
                 bdoc.id("custom-sets-filter-table-container"),

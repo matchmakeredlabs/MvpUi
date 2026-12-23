@@ -81,11 +81,7 @@ export default class MmProjects extends HTMLElement {
             bdoc.ele(
                 "div",
                 bdoc.class("header-container"),
-                bdoc.ele(
-                    "h2",
-                    "Projects",
-                    bdoc.attr("style", "margin-left: 1.5em")
-                ),
+                bdoc.ele("h2", "Projects"),
                 MmProjects.canCreateProjects()
                     ? bdoc.ele(
                           "button",

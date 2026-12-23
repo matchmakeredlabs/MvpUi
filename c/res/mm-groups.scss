@@ -10,6 +10,16 @@
     min-height: 0;
     overflow: hidden;
 
+    .header-container {
+        display: flex;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: flex-end;
+        width: 97%;
+
+        padding-right: 1em;
+    }
+
     .list-table {
         flex: 1 1 auto;
         min-height: 0;

@@ -371,12 +371,7 @@ export default class MmCollections extends HTMLElement {
                 bdoc.attr("rel", "stylesheet"),
                 bdoc.attr("href", "/c/res/mm-collections.css")
             ),
-            bdoc.ele(
-                "div",
-                bdoc.attr("style", "padding-left:2em;"),
-
-                bdoc.ele("h2", "Collections")
-            ),
+            bdoc.ele("h2", "Collections"),
             bdoc.ele(
                 "mm-filter-table",
                 bdoc.attr("filter-properties", "subject,publisher,_projectId,note"),
