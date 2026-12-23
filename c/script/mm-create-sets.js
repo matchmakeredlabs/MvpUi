@@ -47,9 +47,9 @@ export default class MmCreateSets extends HTMLElement {
                 bdoc.attr("first-col-width", "16px"),
                 bdoc.attr(
                     "sort-properties",
-                    "Name,Subject,Publisher,Project,% Described,Note"
+                    "Name,Subject,Publisher,Project,% Described"
                 ),
-                bdoc.attr("display-properties", "subject,publisher,note")
+                bdoc.attr("display-properties", "subject,publisher")
             ),
             bdoc.ele("mm-prompt-modal"),
             bdoc.ele(
@@ -207,10 +207,14 @@ export default class MmCreateSets extends HTMLElement {
                         )
                     ),
                 name: (collection) =>
-                    bdoc.ele(
-                        "a",
-                        bdoc.attr("href", `Browse?id=${collection.id}`),
-                        collection.name
+                    MmCollections.renderNoteTooltip(
+                        collection,
+                        bdoc.ele(
+                            "a",
+                            bdoc.attr("href", `Browse?id=${collection.id}`),
+                            collection.name
+                        ),
+                        collection._canUpdate !== false ? editNote : null
                     ),
                 ...displayProperties.reduce((acc, property) => {
                     acc[property] = (item) => {
@@ -223,14 +227,11 @@ export default class MmCreateSets extends HTMLElement {
                             currentValue = "Null";
                         }
 
-                        if (property === "note") {
-                            return MmCollections.renderNote(
-                                item,
-                                item._canUpdate !== false ? editNote : null
-                            );
-                        }
-
-                        if (currentValue.length > 15 && !currentValue.includes(" ")) {
+                        if (
+                            typeof currentValue === "string" &&
+                            currentValue.length > 15 &&
+                            !currentValue.includes(" ")
+                        ) {
                             return currentValue.slice(0, 12) + "...";
                         }
                         return currentValue;
@@ -275,11 +276,6 @@ export default class MmCreateSets extends HTMLElement {
                 Project: (a, b) => (a._projectId < b._projectId ? -1 : 1),
                 ["% Described"]: (a, b) => {
                     return a.percentDescribed - b.percentDescribed;
-                },
-                ["Note"]: (a, b) => {
-                    const aNote = a.note || "";
-                    const bNote = b.note || "";
-                    return aNote.localeCompare(bNote);
                 },
             };
 

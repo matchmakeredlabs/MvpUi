@@ -42,9 +42,9 @@ export default class ManageCollections extends HTMLElement {
                 ),
                 bdoc.attr(
                     "sort-properties",
-                    "name,subject,publisher,Project,% Described,note"
+                    "name,subject,publisher,Project,% Described"
                 ),
-                bdoc.attr("display-properties", "subject,publisher,note")
+                bdoc.attr("display-properties", "subject,publisher")
             ),
             bdoc.ele("mm-prompt-modal"),
             bdoc.ele("mm-create-collection-modal"),
@@ -157,13 +157,17 @@ export default class ManageCollections extends HTMLElement {
 
             const filterTableCols = (displayProperties) => ({
                 name: (collection) =>
-                    bdoc.ele(
-                        "a",
-                        bdoc.attr(
-                            "href",
-                            `/c/EditCollection?id=${collection.id}`
+                    MmCollections.renderNoteTooltip(
+                        collection,
+                        bdoc.ele(
+                            "a",
+                            bdoc.attr(
+                                "href",
+                                `/c/EditCollection?id=${collection.id}`
+                            ),
+                            collection.name
                         ),
-                        collection.name
+                        editNote
                     ),
                 ...displayProperties.reduce((acc, property) => {
                     acc[property] = (item) => {
@@ -174,10 +178,6 @@ export default class ManageCollections extends HTMLElement {
                             currentValue === undefined
                         ) {
                             currentValue = "Null";
-                        }
-
-                        if (property === "note") {
-                            return MmCollections.renderNote(item, editNote);
                         }
 
                         if (
@@ -217,11 +217,6 @@ export default class ManageCollections extends HTMLElement {
                     return a.percentDescribed - b.percentDescribed;
                 },
                 Project: (a, b) => (a._projectId < b._projectId ? -1 : 1),
-                note: (a, b) => {
-                    const aNote = a.note || "";
-                    const bNote = b.note || "";
-                    return aNote.localeCompare(bNote);
-                },
             };
 
             for (const collection of editableCollections) {

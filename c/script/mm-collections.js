@@ -80,36 +80,51 @@ export default class MmCollections extends HTMLElement {
         return item;
     };
 
-    static renderNote = (item, onEdit = null) => {
+    static renderNoteTooltip = (item, titleElement, onEdit = null) => {
         const note = item.note;
-        if (note === null || note === "" || note === undefined) {
-            return "Null";
-        }
+        const hasNote = note !== null && note !== "" && note !== undefined;
 
-        const noteText = String(note);
-        const displayText =
-            noteText.length > 30 ? noteText.slice(0, 27) + "..." : noteText;
-
-        const tooltip = bdoc.ele(
-            "mm-tooltip",
-            bdoc.attr("style", "display: inline-block;"),
-            bdoc.ele(
-                "span",
-                bdoc.attr("slot", "tooltip-button"),
-                displayText
+        const trigger = bdoc.ele(
+            "span",
+            bdoc.attr("slot", "tooltip-button"),
+            bdoc.attr(
+                "style",
+                "display: inline-flex; align-items: center; gap: 0.3em;"
             ),
-            bdoc.ele(
-                "span",
-                bdoc.attr("slot", "tooltip-content"),
-                noteText
-            )
+            titleElement
         );
 
         if (onEdit) {
-            tooltip.addEventListener("click", () => onEdit(item));
+            bdoc.append(
+                trigger,
+                bdoc.ele(
+                    "button",
+                    bdoc.attr("type", "button"),
+                    bdoc.attr("title", "Edit note"),
+                    bdoc.attr(
+                        "style",
+                        "cursor: pointer; padding: 0; width: 1.1em; height: 1.1em; background: none; border: 1px solid currentColor; border-radius: 50%; font-size: 0.85em; line-height: 1; display: inline-flex; align-items: center; justify-content: center;"
+                    ),
+                    "ℹ",
+                    bdoc.eventListener("click", (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onEdit(item);
+                    })
+                )
+            );
         }
 
-        return tooltip;
+        return bdoc.ele(
+            "mm-tooltip",
+            bdoc.attr("style", "display: inline-block;"),
+            trigger,
+            bdoc.ele(
+                "span",
+                bdoc.attr("slot", "tooltip-content"),
+                hasNote ? String(note) : "No note"
+            )
+        );
     };
 
     static updateCollectionNote = async (collectionId, note) => {
@@ -383,9 +398,9 @@ export default class MmCollections extends HTMLElement {
                 ),
                 bdoc.attr(
                     "sort-properties",
-                    "Name,Subject,Publisher,Project,Described,Note,Lock"
+                    "Name,Subject,Publisher,Project,Described,Lock"
                 ),
-                bdoc.attr("display-properties", "subject,publisher,note")
+                bdoc.attr("display-properties", "subject,publisher")
             ),
             bdoc.ele("mm-prompt-modal"),
             bdoc.ele(
@@ -466,10 +481,13 @@ export default class MmCollections extends HTMLElement {
 
             filterTable.generateCols = (displayProperties) => ({
                 ["Name"]: (collection) =>
-                    bdoc.ele(
-                        "a",
-                        bdoc.attr("href", "/c/Browse?id=" + collection.id),
-                        collection.name
+                    MmCollections.renderNoteTooltip(
+                        collection,
+                        bdoc.ele(
+                            "a",
+                            bdoc.attr("href", "/c/Browse?id=" + collection.id),
+                            collection.name
+                        )
                     ),
                 ...displayProperties.reduce((acc, property) => {
                     acc[property] = (item) => {
@@ -482,11 +500,11 @@ export default class MmCollections extends HTMLElement {
                             currentValue = "Null";
                         }
 
-                        if (property === "note") {
-                            return MmCollections.renderNote(item);
-                        }
-
-                        if (currentValue.length > 15 && !currentValue.includes(" ")) {
+                        if (
+                            typeof currentValue === "string" &&
+                            currentValue.length > 15 &&
+                            !currentValue.includes(" ")
+                        ) {
                             return currentValue.slice(0, 12) + "...";
                         }
                         return currentValue;
@@ -530,11 +548,6 @@ export default class MmCollections extends HTMLElement {
                 ["Project"]: (a, b) => (a._projectId < b._projectId ? -1 : 1),
                 ["Described"]: (a, b) => {
                     return a.percentDescribed - b.percentDescribed;
-                },
-                ["Note"]: (a, b) => {
-                    const aNote = a.note || "";
-                    const bNote = b.note || "";
-                    return aNote.localeCompare(bNote);
                 },
                 ["Lock"]: (a, b) =>
                     Number(MmCollections.isLocked(a)) -
