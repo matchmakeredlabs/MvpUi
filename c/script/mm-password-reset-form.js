@@ -2,6 +2,7 @@ import { apiFetch, getApiErrorMessage } from "./api-errors.js";
 import bdoc from "./bdoc.js";
 import config from "/config.js";
 import { enablePasswordVisibility } from "./mm-password-visibility.js";
+import { enablePasswordRequirements, getPasswordError } from "./mm-password-requirements.js";
 import "./mm-loading.js";
 
 class MmPasswordResetForm extends HTMLElement {
@@ -20,7 +21,7 @@ class MmPasswordResetForm extends HTMLElement {
             ),
             bdoc.ele(
                 "form",
-                bdoc.class("mmc_form auth-card"),
+                bdoc.class("mmc_form auth-card auth-form"),
                 bdoc.eventListener("submit", (event) => this.#resetPassword(event)),
                 bdoc.ele("h2", "Reset Password"),
                 bdoc.ele(
@@ -54,11 +55,13 @@ class MmPasswordResetForm extends HTMLElement {
         );
 
         enablePasswordVisibility(this.shadowRoot);
+        enablePasswordRequirements(this.shadowRoot.getElementById("new-password"));
     }
 
     #field(id, label, type, autocomplete) {
         return bdoc.ele(
             "p",
+            bdoc.class("auth-field"),
             bdoc.ele("label", bdoc.attr("for", id), label),
             " ",
             bdoc.ele(
@@ -84,6 +87,12 @@ class MmPasswordResetForm extends HTMLElement {
         const formData = new FormData(form);
         const newPassword = formData.get("new-password")?.toString() ?? "";
         const confirmPassword = formData.get("confirm-password")?.toString() ?? "";
+        const passwordError = getPasswordError(newPassword);
+        if (passwordError) {
+            this.#setMessage(passwordError, true);
+            return;
+        }
+
         if (newPassword !== confirmPassword) {
             this.#setMessage("Passwords do not match.", true);
             return;

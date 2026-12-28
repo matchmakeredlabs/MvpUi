@@ -19,7 +19,7 @@ class MmForgotPasswordForm extends HTMLElement {
             ),
             bdoc.ele(
                 "form",
-                bdoc.class("mmc_form auth-card"),
+                bdoc.class("mmc_form auth-card auth-form"),
                 bdoc.eventListener("submit", (event) => this.#requestReset(event)),
                 bdoc.ele("h2", "Reset Password"),
                 bdoc.ele(
@@ -73,6 +73,7 @@ class MmForgotPasswordForm extends HTMLElement {
     #field(id, label, type, autocomplete) {
         return bdoc.ele(
             "p",
+            bdoc.class("auth-field"),
             bdoc.ele("label", bdoc.attr("for", id), label),
             " ",
             bdoc.ele(

@@ -2,6 +2,7 @@ import { apiFetch, getApiErrorMessage } from "./api-errors.js";
 import bdoc from "./bdoc.js";
 import config from "/config.js";
 import { enablePasswordVisibility } from "./mm-password-visibility.js";
+import { enablePasswordRequirements, getPasswordError } from "./mm-password-requirements.js";
 import "./mm-loading.js";
 
 class MmSelfRegisterForm extends HTMLElement {
@@ -20,7 +21,7 @@ class MmSelfRegisterForm extends HTMLElement {
             ),
             bdoc.ele(
                 "form",
-                bdoc.class("mmc_form auth-card"),
+                bdoc.class("mmc_form auth-card auth-form"),
                 bdoc.eventListener("submit", (event) => this.#register(event)),
                 bdoc.ele("h2", "Create Account"),
                 bdoc.ele(
@@ -34,7 +35,7 @@ class MmSelfRegisterForm extends HTMLElement {
                 this.#field("email", "Email:", "email", "email"),
                 this.#field(
                     "new-password",
-                    "New Password:",
+                    "Password:",
                     "password",
                     "new-password"
                 ),
@@ -43,6 +44,20 @@ class MmSelfRegisterForm extends HTMLElement {
                     "Confirm Password:",
                     "password",
                     "new-password"
+                ),
+
+                bdoc.ele(
+                    "p",
+                    bdoc.class("auth-toggle"),
+                    "By creating an account, you agree to our ",
+                    // Add the published URLs as href attributes when available.
+                    bdoc.ele("a", 
+                        bdoc.attr("href", "https://docs.google.com/document/d/1XvVpTEW9hDCC5SrFmiG_TugeyvY8yZQQ"),
+                        "license"),
+                    " and ",
+                    bdoc.ele("a", 
+                        bdoc.attr("href", "https://docs.google.com/document/d/1eL1NERuOxU3_SJGWWOiZ-ryZZE2hL15T"),
+                        "terms of service")
                 ),
                 bdoc.ele(
                     "p",
@@ -85,11 +100,13 @@ class MmSelfRegisterForm extends HTMLElement {
         );
 
         enablePasswordVisibility(this.shadowRoot);
+        enablePasswordRequirements(this.shadowRoot.getElementById("new-password"));
     }
 
     #field(id, label, type, autocomplete) {
         return bdoc.ele(
             "p",
+            bdoc.class("auth-field"),
             bdoc.ele(
                 "label",
                 bdoc.attr("for", id),
@@ -118,6 +135,12 @@ class MmSelfRegisterForm extends HTMLElement {
         const password = formData.get("new-password")?.toString() ?? "";
         const confirmPassword =
             formData.get("confirm-password")?.toString() ?? "";
+
+        const passwordError = getPasswordError(password);
+        if (passwordError) {
+            this.#setMessage(passwordError, true);
+            return;
+        }
 
         if (password !== confirmPassword) {
             this.#setMessage("Passwords do not match.", true);

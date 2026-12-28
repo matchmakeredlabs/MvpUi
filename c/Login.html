@@ -4,15 +4,15 @@ autht: "anonymous"
 ---
 
 <div class="auth-page">
-    <form class="mmc_form auth-card" id="login_form">
+    <form class="mmc_form auth-card auth-form" id="login_form">
         <h2>Login</h2>
         <p class="auth-toggle">
             Don't have an account?
             <button type="button" id="show_register" class="link-button">Create account</button>
         </p>
         <div id="form_msg" class="message" aria-live="polite" style="visibility: hidden;"></div>
-        <p class="login-field"><label for="username">Username:</label> <input type="text" name="username" id="username" autocomplete="username" required /></p>
-        <p class="login-field"><label for="password">Password:</label> <input type="password" name="password" id="password" autocomplete="current-password" required /></p>
+        <p class="auth-field"><label for="username">Username:</label> <input type="text" name="username" id="username" autocomplete="username" required /></p>
+        <p class="auth-field"><label for="password">Password:</label> <input type="password" name="password" id="password" autocomplete="current-password" required /></p>
         <p class="auth-form-actions">
             <button id="login_submit" style="cursor: pointer;" type="submit">Login</button>
             <mm-loading id="login_loading" message="Signing in..." hidden style="margin-left: 0.75rem;"></mm-loading>

@@ -47,29 +47,25 @@ class MmAccountSettings extends HTMLElement {
                     bdoc.ele("h3", "Profile"),
                     bdoc.ele(
                         "div",
-                        bdoc.class("form-groups-container"),
+                        bdoc.class("auth-field"),
                         bdoc.ele(
-                            "div",
-                            bdoc.class("form-group"),
+                            "label",
+                            bdoc.attr("for", "full-name"),
+                            "Full Name",
                             bdoc.ele(
-                                "label",
-                                bdoc.attr("for", "full-name"),
-                                "Full Name",
-                                bdoc.ele(
-                                    "span",
-                                    bdoc.class("mmc_form_required"),
-                                    " *"
-                                )
-                            ),
-                            bdoc.ele(
-                                "input",
-                                bdoc.attr("type", "text"),
-                                bdoc.attr("id", "full-name"),
-                                bdoc.attr("name", "full-name"),
-                                bdoc.attr("autocomplete", "name"),
-                                bdoc.attr("required", "true"),
-                                bdoc.attr("disabled", "")
+                                "span",
+                                bdoc.class("mmc_form_required"),
+                                " *"
                             )
+                        ),
+                        bdoc.ele(
+                            "input",
+                            bdoc.attr("type", "text"),
+                            bdoc.attr("id", "full-name"),
+                            bdoc.attr("name", "full-name"),
+                            bdoc.attr("autocomplete", "name"),
+                            bdoc.attr("required", "true"),
+                            bdoc.attr("disabled", "")
                         )
                     ),
                     bdoc.ele(
@@ -106,16 +102,9 @@ class MmAccountSettings extends HTMLElement {
                     bdoc.eventListener("submit", (event) =>
                         this.#changePassword(event)
                     ),
-                    bdoc.ele(
-                        "div",
-                        bdoc.class("form-groups-container"),
-                        this.#passwordField("current-password", "Current Password"),
-                        this.#passwordField("new-password", "New Password"),
-                        this.#passwordField(
-                            "confirm-password",
-                            "Confirm New Password"
-                        )
-                    ),
+                    this.#passwordField("current-password", "Current Password"),
+                    this.#passwordField("new-password", "New Password"),
+                    this.#passwordField("confirm-password", "Confirm New Password"),
                     bdoc.ele(
                         "div",
                         bdoc.class("form-end"),
@@ -142,7 +131,7 @@ class MmAccountSettings extends HTMLElement {
     #passwordField(id, label) {
         return bdoc.ele(
             "div",
-            bdoc.class("form-group"),
+            bdoc.class("auth-field"),
             bdoc.ele(
                 "label",
                 bdoc.attr("for", id),
