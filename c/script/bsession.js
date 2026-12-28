@@ -1,4 +1,4 @@
-import { apiFetch } from "./api-errors.js";
+import { apiFetch, createApiError } from "./api-errors.js";
 import auth from "./mmx_auth.js";
 
 export default class bsession {
@@ -19,7 +19,11 @@ export default class bsession {
         const req = Object.assign({ headers: {} }, options);
 
         // Add the token if it exists
-        const token = localStorage.getItem(sessionKey);
+        if (sessionKey === auth.sessionKey && sessionStorage.getItem(sessionKey) && !auth.isAuthenticated() &&
+            sessionOptions.redirectOnUnauthorized !== false) {
+            await auth.restoreSession();
+        }
+        const token = sessionStorage.getItem(sessionKey);
         if (token) {
             req.headers = Object.assign(
                 { Authorization: "Bearer " + token },
@@ -27,50 +31,53 @@ export default class bsession {
             );
         }
 
-        // Call the api
-
+        let response;
         try {
-            const response = await apiFetch(url, req);
-
-            // Retrieve any updated token
-            const info = response.headers.get("Authentication-Info");
-            if (info) {
-                for (let part of info.split(",")) {
-                    part = part.trim();
-                    let eq = part.search("=");
-                    if (eq < 0) continue;
-                    if (
-                        part.substring(0, eq).trim().toLowerCase() !=
-                        "bearer-update"
-                    )
-                        continue;
-                    localStorage.setItem(
-                        "bsession_" + this.tag,
-                        part.substring(eq + 1).trim()
-                    );
-                    break; // If there's more than one, keep the first
-                }
+            response = await apiFetch(url, req);
+        } catch (error) {
+            // A cross-origin 401 can surface as a network error. Check the stored
+            // token before redirecting so ordinary connection failures stay retryable.
+            if (error.code === "NetworkError" && sessionOptions.redirectOnUnauthorized !== false &&
+                token && sessionStorage.getItem(sessionKey) === token && !auth.isAuthenticated(token)) {
+                sessionStorage.removeItem(sessionKey);
+                auth.redirectToLogin("session-expired");
+                error.presented = auth.redirectingToLogin;
             }
-
-            if (response.status === 401) {
-                localStorage.removeItem(sessionKey);
-                if (sessionOptions.redirectOnUnauthorized !== false) {
-                    alert("Session expired. Please log in again.");
-                    auth.redirectToLogin();
-                }
-            }
-
-            return response;
-        } catch (err) {
-            // Network/CORS/server connectivity errors should not force-logout users.
-            // Keep the session token and let callers handle UI-specific error messages.
-
-            throw err;
+            throw error;
         }
+
+        if (response.status === 401) {
+            // A late response must not clear a newer session.
+            if (sessionStorage.getItem(sessionKey) === token) {
+                sessionStorage.removeItem(sessionKey);
+                if (sessionOptions.redirectOnUnauthorized !== false) {
+                    auth.redirectToLogin(token ? "session-expired" : undefined);
+                }
+            }
+            if (auth.redirectingToLogin) {
+                const error = await createApiError(response);
+                error.presented = true;
+            }
+            return response;
+        }
+
+        // Retrieve any updated token.
+        if (auth.redirectingToLogin) return response;
+        const info = response.headers.get("Authentication-Info");
+        if (info) {
+            for (const part of info.split(",")) {
+                const eq = part.indexOf("=");
+                if (eq < 0 || part.substring(0, eq).trim().toLowerCase() !== "bearer-update") continue;
+                sessionStorage.setItem(sessionKey, part.substring(eq + 1).trim());
+                break;
+            }
+        }
+
+        return response;
     }
 
     getCachedAclBitFlags = () => {
-        const cachedPermsURI = localStorage.getItem("bsession_" + this.tag);
+        const cachedPermsURI = sessionStorage.getItem("bsession_" + this.tag);
         if (!cachedPermsURI) return null;
 
         let cachedPerms = decodeURIComponent(cachedPermsURI);

@@ -3,7 +3,37 @@
 // Authentication and Authorization
 export default class mmxAuth {
     static sessionKey = "bsession_" + config.sessionTag;
+    static logoutKey = this.sessionKey + "_logout";
+    static sessionChannel = typeof BroadcastChannel === "function"
+        ? new BroadcastChannel(this.sessionKey)
+        : null;
+    static pendingSession = null;
+    static {
+        // Remove credentials saved by older versions without restoring them into a new tab.
+        localStorage.removeItem(this.sessionKey);
+        window.addEventListener("storage", (event) => {
+            if (event.key !== this.logoutKey || !event.newValue) return;
+            this.pendingSession?.finish(null);
+            if (!sessionStorage.getItem(this.sessionKey)) return;
+            sessionStorage.removeItem(this.sessionKey);
+            this.redirectToLogin();
+        });
+        this.sessionChannel?.addEventListener("message", ({ data }) => {
+            if (this.redirectingToLogin || !data?.requestId) return;
+
+            if (data.type === "request-session") {
+                const token = sessionStorage.getItem(this.sessionKey);
+                if (this.isAuthenticated(token) && (!data.user || this.getUserid(token) === data.user)) {
+                    this.sessionChannel.postMessage({ type: "session", requestId: data.requestId, token });
+                }
+            } else if (data.type === "session" && data.requestId === this.pendingSession?.id &&
+                typeof data.token === "string" && this.isAuthenticated(data.token)) {
+                this.pendingSession.finish(data.token);
+            }
+        });
+    }
     static loginUrl = "/c/Login";
+    static redirectingToLogin = false;
     static privileges = {
         ReadGroup: 0x0010,
         ReadProject: 0x0040,
@@ -26,10 +56,7 @@ export default class mmxAuth {
         return Date.parse(str);
     }
 
-    static isAuthenticated() {
-        // Look for the presence of the authentication token in localStorage
-        // and check for expiration
-        const token = localStorage.getItem(mmxAuth.sessionKey);
+    static isAuthenticated(token = sessionStorage.getItem(mmxAuth.sessionKey)) {
         if (!token) return false;
 
         // Having found the token, parse it and check its expiration
@@ -41,8 +68,7 @@ export default class mmxAuth {
         return false;
     }
 
-    static getUserid() {
-        const token = localStorage.getItem(mmxAuth.sessionKey);
+    static getUserid(token = sessionStorage.getItem(mmxAuth.sessionKey)) {
         if (!token) return false;
 
         // Having found the cookie, parse it and return the userid
@@ -50,14 +76,52 @@ export default class mmxAuth {
         return tokenParts.get("un") || tokenParts.get("uid");
     }
 
-    static redirectToLogin() {
-        // check if window location is already the login page
-        if (window.location.pathname === mmxAuth.loginUrl) return;
-        window.location.replace(mmxAuth.loginUrl);
+    static async restoreSession() {
+        const token = sessionStorage.getItem(this.sessionKey);
+        if (this.isAuthenticated(token) || !this.sessionChannel || this.redirectingToLogin) return;
+        if (this.pendingSession) return this.pendingSession.promise;
+
+        const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
+        const user = token ? this.getUserid(token) : null;
+        let timer;
+        const promise = new Promise(resolve => {
+            this.pendingSession = {
+                id,
+                finish: (sharedToken) => {
+                    if (sharedToken && user && this.getUserid(sharedToken) !== user) return;
+                    clearTimeout(timer);
+                    this.pendingSession = null;
+                    if (sharedToken && sessionStorage.getItem(this.sessionKey) === token) {
+                        sessionStorage.setItem(this.sessionKey, sharedToken);
+                    }
+                    resolve();
+                },
+            };
+        });
+        this.pendingSession.promise = promise;
+        timer = setTimeout(() => this.pendingSession.finish(null), 500);
+        this.sessionChannel.postMessage({ type: "request-session", requestId: id, user });
+        return promise;
+    }
+
+    static isLoginPage(pathname) {
+        return /^\/c\/login(?:\.html)?\/?$/i.test(pathname);
+    }
+
+    static redirectToLogin(reason) {
+        if (mmxAuth.isLoginPage(window.location.pathname) || mmxAuth.redirectingToLogin) return;
+        mmxAuth.redirectingToLogin = true;
+
+        let destination = mmxAuth.loginUrl;
+        if (reason) {
+            const query = new URLSearchParams({ reason, returnTo: window.location.href });
+            destination += "?" + query.toString();
+        }
+        window.location.replace(destination);
     }
 
     static getCachedAclBitFlags() {
-        const token = localStorage.getItem(mmxAuth.sessionKey);
+        const token = sessionStorage.getItem(mmxAuth.sessionKey);
         if (!token) return {};
 
         let cachedPerms = decodeURIComponent(token);
@@ -94,13 +158,12 @@ export default class mmxAuth {
         return false;
     }
 
-    // This is a bit of a Kludge. The better way to do this would be to redirect
-    // to the login page whenever an API call results in a 401 Unauthorized.
     static requireAuthentication() {
-        if (!mmxAuth.isAuthenticated()) {
-            localStorage.clear();
-            console.log("Redirecting to login.");
-            mmxAuth.redirectToLogin();
+        const token = sessionStorage.getItem(mmxAuth.sessionKey);
+        if (!mmxAuth.isAuthenticated(token)) {
+            sessionStorage.removeItem(mmxAuth.sessionKey);
+            mmxAuth.redirectToLogin(token ? "session-expired" : undefined);
+            return;
         }
 
         const header = document.getElementById("header-container");
@@ -158,7 +221,12 @@ export default class mmxAuth {
         logoutButton.textContent = "Log Out";
         logoutButton.setAttribute("role", "menuitem");
         logoutButton.addEventListener("click", function () {
+            mmxAuth.pendingSession?.finish(null);
+            sessionStorage.removeItem(mmxAuth.sessionKey);
             localStorage.clear();
+            // Preserve sign-out across open tabs without sharing their credentials.
+            localStorage.setItem(mmxAuth.logoutKey, "true");
+            localStorage.removeItem(mmxAuth.logoutKey);
             mmxAuth.redirectToLogin();
         });
         menuItems.appendChild(logoutButton);
@@ -183,4 +251,9 @@ export default class mmxAuth {
         menu.appendChild(menuItems);
         header.appendChild(menu);
     }
+}
+
+// Protected pages and their components must see the shared token before their first API call.
+if (!mmxAuth.isLoginPage(window.location.pathname)) {
+    await mmxAuth.restoreSession();
 }
