@@ -36,7 +36,7 @@ async function login(un, pw) {
     if (response.ok) {
         const query = new URLSearchParams(window.location.search);
         let ret = query.get("returnTo");
-        if (!ret) ret = "/";
+        if (!ret) ret = "/c/index";
         window.location.href = ret;
     }
     else {

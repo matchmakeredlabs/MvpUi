@@ -1,4 +1,4 @@
 export default class config {
-    static backEndUrl = "https://app.matchmakeredlabs.net";
+    static backEndUrl = "https://backstage.matchmakeredlabs.net";
     static sessionTag = "mm";
 }
