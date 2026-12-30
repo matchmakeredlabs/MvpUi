@@ -239,7 +239,7 @@ export default class ViewCollection extends HTMLElement {
                     bdoc.ele(
                         "article",
                         bdoc.id("mmx_browse_tree"),
-                        bdoc.ele("h3", "Collection"),
+                        bdoc.ele("h2", "Collection"),
 
                         this.loadingElement
                     )

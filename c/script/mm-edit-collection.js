@@ -90,7 +90,7 @@ export default class EditCollection extends HTMLElement {
                             "div",
                             bdoc.class("expand-public-buttons"),
                             bdoc.ele(
-                                "h3",
+                                "h2",
                                 bdoc.ele(
                                     "a",
                                     bdoc.attr(

@@ -327,7 +327,7 @@ export default class MmViewCustomSet extends HTMLElement {
                     bdoc.ele(
                         "article",
                         bdoc.id("mmx_browse_tree"),
-                        bdoc.ele("h3", "Custom Set")
+                        bdoc.ele("h2", "Custom Set")
                     )
                 ),
                 bdoc.ele(
