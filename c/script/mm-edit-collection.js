@@ -3,6 +3,7 @@ import config from "/config.js";
 import bsession from "./bsession.js";
 import MmElementCard from "./mm-element-card.js";
 import MmCollections from "./mm-collections.js";
+import MmCreateElementForm from "./mm-create-element-form.js";
 import "./mm-prompt-modal.js";
 import { confirmMessage, showMessage } from "./mm-message-modal.js";
 import "./mm-loading.js";
@@ -88,7 +89,21 @@ export default class EditCollection extends HTMLElement {
                         bdoc.ele(
                             "div",
                             bdoc.class("expand-public-buttons"),
-                            bdoc.ele("h3", "Edit Collection"),
+                            bdoc.ele(
+                                "h3",
+                                bdoc.ele(
+                                    "a",
+                                    bdoc.attr(
+                                        "href",
+                                        `/c/Browse?id=${encodeURIComponent(
+                                            new URLSearchParams(
+                                                window.location.search
+                                            ).get("id") || ""
+                                        )}`
+                                    ),
+                                    "Edit Collection"
+                                )
+                            ),
                             bdoc.ele(
                                 "div",
                                 bdoc.class("public-checkbox-container")
@@ -103,12 +118,10 @@ export default class EditCollection extends HTMLElement {
                     bdoc.ele("mm-element-card", bdoc.id("descriptor-card"))
                 )
             ),
-            bdoc.ele("mm-create-element-modal"),
             bdoc.ele("mm-prompt-modal"),
             bdoc.ele("mm-loading", bdoc.attr("overlay"), bdoc.attr("hidden")),
             bdoc.script("mm-collection.js"),
-            bdoc.script("mm-element-card.js"),
-            bdoc.script("mm-create-element-modal.js")
+            bdoc.script("mm-element-card.js")
         );
         this.#renderCollection();
     }
@@ -224,7 +237,6 @@ export default class EditCollection extends HTMLElement {
         Promise.all([
             customElements.whenDefined("mm-collection"),
             customElements.whenDefined("mm-element-card"),
-            customElements.whenDefined("mm-create-element-modal"),
         ]).then(() => {
             const select = (descriptorEle, elementObj) => {
                 const descriptorCard =
@@ -278,36 +290,43 @@ export default class EditCollection extends HTMLElement {
                         "style",
                         "cursor: pointer; background-image: none; width: auto; height: auto; background-color: #E8E8E8; border: 1px solid gray; border-radius: 2px;  "
                     ),
-                    bdoc.eventListener("click", () => {
-                        const createModal = this.shadowRoot.querySelector(
-                            "mm-create-element-modal"
+                    bdoc.eventListener("click", async () => {
+                        const loading = this.shadowRoot.querySelector(
+                            "mm-loading[overlay]"
                         );
-
-                        const newUrl = getNextChildUrl(element);
-
-                        createModal.onSuccess = (variables, response) => {
-                            const descriptor = response.descriptors[0];
-                            collectionEle.addNewDescriptor(descriptor, element);
-                            createModal.setAttribute(
-                                "parent-element",
-                                JSON.stringify({
-                                    ...element,
-                                    urlDefault: getNextChildUrl(element),
-                                })
-                            );
-                        };
-
-                        bdoc.append(
-                            createModal,
-                            bdoc.attr(
-                                "parent-element",
-                                JSON.stringify({
-                                    ...element,
-                                    urlDefault: newUrl,
-                                })
-                            )
-                        );
-                        createModal.show();
+                        loading.show("Adding element...");
+                        try {
+                            const response =
+                                await MmCreateElementForm.createElement({
+                                    name: "New element",
+                                    url: getNextChildUrl(element),
+                                    eleType: element.eleType || "o",
+                                    isPartOf: element.url,
+                                    mainEntityId:
+                                        element.mainEntityId || topLevelEle.id,
+                                });
+                            if (!response.ok) {
+                                await this.handleError(response);
+                                return;
+                            }
+                            const body = await response.json();
+                            const descriptor = body.descriptors?.[0];
+                            if (descriptor) {
+                                collectionEle.addNewDescriptor(descriptor);
+                                collectionEle.startEditingName(
+                                    descriptor._intId
+                                );
+                            }
+                        } catch (error) {
+                            await showMessage({
+                                title: "Add Element Error",
+                                message:
+                                    error?.message ||
+                                    "Unable to add the element.",
+                            });
+                        } finally {
+                            loading.hide();
+                        }
                     })
                 );
                 const removeElementButton = bdoc.ele(
@@ -502,6 +521,26 @@ export default class EditCollection extends HTMLElement {
                 generateCustomDescriptorElement,
                 renderInline: false,
                 nameAsTitle: true,
+                editableName: true,
+                canEditName: (descriptor) =>
+                    descriptor._canUpdate !== false &&
+                    !MmCollections.isLocked(topLevelEle),
+                onNameCommit: async (descriptor, newName) => {
+                    try {
+                        await MmElementCard.updateElement({
+                            ...descriptor,
+                            name: newName,
+                        });
+                        collectionEle.updateDescriptor({
+                            ...descriptor,
+                            name: newName,
+                        });
+                        return true;
+                    } catch (response) {
+                        await this.handleError(response);
+                        return false;
+                    }
+                },
             };
 
             collectionEle.select = select;
