@@ -1,3 +1,4 @@
+import { getApiErrorMessage, readJsonResponse } from "./api-errors.js";
 import bdoc from "./bdoc.js";
 import bsession from "./bsession.js";
 import config from "/config.js";
@@ -46,29 +47,25 @@ class MmAccountSettings extends HTMLElement {
                     bdoc.ele("h3", "Profile"),
                     bdoc.ele(
                         "div",
-                        bdoc.class("form-groups-container"),
+                        bdoc.class("auth-field"),
                         bdoc.ele(
-                            "div",
-                            bdoc.class("form-group"),
+                            "label",
+                            bdoc.attr("for", "full-name"),
+                            "Full Name",
                             bdoc.ele(
-                                "label",
-                                bdoc.attr("for", "full-name"),
-                                "Full Name",
-                                bdoc.ele(
-                                    "span",
-                                    bdoc.class("mmc_form_required"),
-                                    " *"
-                                )
-                            ),
-                            bdoc.ele(
-                                "input",
-                                bdoc.attr("type", "text"),
-                                bdoc.attr("id", "full-name"),
-                                bdoc.attr("name", "full-name"),
-                                bdoc.attr("autocomplete", "name"),
-                                bdoc.attr("required", "true"),
-                                bdoc.attr("disabled", "")
+                                "span",
+                                bdoc.class("mmc_form_required"),
+                                " *"
                             )
+                        ),
+                        bdoc.ele(
+                            "input",
+                            bdoc.attr("type", "text"),
+                            bdoc.attr("id", "full-name"),
+                            bdoc.attr("name", "full-name"),
+                            bdoc.attr("autocomplete", "name"),
+                            bdoc.attr("required", "true"),
+                            bdoc.attr("disabled", "")
                         )
                     ),
                     bdoc.ele(
@@ -105,16 +102,9 @@ class MmAccountSettings extends HTMLElement {
                     bdoc.eventListener("submit", (event) =>
                         this.#changePassword(event)
                     ),
-                    bdoc.ele(
-                        "div",
-                        bdoc.class("form-groups-container"),
-                        this.#passwordField("current-password", "Current Password"),
-                        this.#passwordField("new-password", "New Password"),
-                        this.#passwordField(
-                            "confirm-password",
-                            "Confirm New Password"
-                        )
-                    ),
+                    this.#passwordField("current-password", "Current Password"),
+                    this.#passwordField("new-password", "New Password"),
+                    this.#passwordField("confirm-password", "Confirm New Password"),
                     bdoc.ele(
                         "div",
                         bdoc.class("form-end"),
@@ -141,7 +131,7 @@ class MmAccountSettings extends HTMLElement {
     #passwordField(id, label) {
         return bdoc.ele(
             "div",
-            bdoc.class("form-group"),
+            bdoc.class("auth-field"),
             bdoc.ele(
                 "label",
                 bdoc.attr("for", id),
@@ -202,10 +192,10 @@ class MmAccountSettings extends HTMLElement {
                     }),
                 }
             );
-        } catch {
+        } catch (error) {
             this.#setMessage(
                 "password-message",
-                "Could not reach the server.",
+                await getApiErrorMessage(error, "Could not reach the server."),
                 true
             );
             return;
@@ -251,13 +241,13 @@ class MmAccountSettings extends HTMLElement {
                 return;
             }
 
-            const user = await response.json();
+            const user = await readJsonResponse(response);
             this.shadowRoot.getElementById("full-name").value =
                 user.fullName || "";
-        } catch {
+        } catch (error) {
             this.#setMessage(
                 "full-name-message",
-                "Could not reach the server.",
+                await getApiErrorMessage(error, "Could not reach the server."),
                 true
             );
         } finally {
@@ -307,14 +297,14 @@ class MmAccountSettings extends HTMLElement {
                 return;
             }
 
-            const body = await response.json();
+            const body = await readJsonResponse(response);
             this.shadowRoot.getElementById("full-name").value =
                 body.fullName || fullName;
             this.#setMessage("full-name-message", "Full name changed.");
-        } catch {
+        } catch (error) {
             this.#setMessage(
                 "full-name-message",
-                "Could not reach the server.",
+                await getApiErrorMessage(error, "Could not reach the server."),
                 true
             );
         } finally {
@@ -339,14 +329,7 @@ class MmAccountSettings extends HTMLElement {
         messageNode.classList.toggle("error", isError);
     }
 
-    async #errorMessage(response, fallback) {
-        try {
-            const body = await response.json();
-            return body.message || body.detail || body.title || fallback;
-        } catch {
-            return fallback;
-        }
-    }
+    async #errorMessage(response, fallback) { return getApiErrorMessage(response, fallback); }
 }
 
 customElements.define("mm-account-settings", MmAccountSettings);

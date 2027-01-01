@@ -1,6 +1,8 @@
+import { apiFetch, getApiErrorMessage } from "./api-errors.js";
 import bdoc from "./bdoc.js";
 import config from "/config.js";
 import { enablePasswordVisibility } from "./mm-password-visibility.js";
+import { enablePasswordRequirements, getPasswordError } from "./mm-password-requirements.js";
 import "./mm-loading.js";
 
 class MmPasswordResetForm extends HTMLElement {
@@ -19,7 +21,7 @@ class MmPasswordResetForm extends HTMLElement {
             ),
             bdoc.ele(
                 "form",
-                bdoc.class("mmc_form auth-card"),
+                bdoc.class("mmc_form auth-card auth-form"),
                 bdoc.eventListener("submit", (event) => this.#resetPassword(event)),
                 bdoc.ele("h2", "Reset Password"),
                 bdoc.ele(
@@ -53,11 +55,13 @@ class MmPasswordResetForm extends HTMLElement {
         );
 
         enablePasswordVisibility(this.shadowRoot);
+        enablePasswordRequirements(this.shadowRoot.getElementById("new-password"));
     }
 
     #field(id, label, type, autocomplete) {
         return bdoc.ele(
             "p",
+            bdoc.class("auth-field"),
             bdoc.ele("label", bdoc.attr("for", id), label),
             " ",
             bdoc.ele(
@@ -83,6 +87,12 @@ class MmPasswordResetForm extends HTMLElement {
         const formData = new FormData(form);
         const newPassword = formData.get("new-password")?.toString() ?? "";
         const confirmPassword = formData.get("confirm-password")?.toString() ?? "";
+        const passwordError = getPasswordError(newPassword);
+        if (passwordError) {
+            this.#setMessage(passwordError, true);
+            return;
+        }
+
         if (newPassword !== confirmPassword) {
             this.#setMessage("Passwords do not match.", true);
             return;
@@ -90,7 +100,7 @@ class MmPasswordResetForm extends HTMLElement {
 
         this.#setBusy(true);
         try {
-            const response = await fetch(`${config.backEndUrl}/api/password-resets/confirm`, {
+            const response = await apiFetch(`${config.backEndUrl}/api/password-resets/confirm`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ token, newPassword }),
@@ -106,8 +116,8 @@ class MmPasswordResetForm extends HTMLElement {
             const messageNode = this.shadowRoot.getElementById("reset_msg");
             messageNode.append(" ", bdoc.ele("a", bdoc.attr("href", "/c/Login"), "Sign in"));
             this.shadowRoot.getElementById("reset-submit").disabled = true;
-        } catch {
-            this.#setMessage("Could not reach the server.", true);
+        } catch (error) {
+            this.#setMessage(await getApiErrorMessage(error, "Could not reach the server."), true);
         } finally {
             this.#setBusy(false);
         }
@@ -138,22 +148,7 @@ class MmPasswordResetForm extends HTMLElement {
         messageNode.style.visibility = "visible";
     }
 
-    async #errorMessage(response) {
-        try {
-            const body = await response.json();
-            return (
-                body.message ||
-                body.detail ||
-                body.title ||
-                body.error ||
-                body.errors?.[0]?.detail ||
-                body.errors?.[0]?.title ||
-                "Password reset failed."
-            );
-        } catch {
-            return "Password reset failed.";
-        }
-    }
+    async #errorMessage(response) { return getApiErrorMessage(response, "Password reset failed."); }
 }
 
 customElements.define("mm-password-reset-form", MmPasswordResetForm);

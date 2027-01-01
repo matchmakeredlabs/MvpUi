@@ -3,20 +3,40 @@ title: Login
 autht: "anonymous"
 ---
 
-<main>
-    <form class="mmc_form" id="login_form">
-        <h2>Login</h2>
-        <div id="form_msg" class="message" style="visibility: hidden;"></div>
-        <p><label for="username">Username:</label> <input type="text" name="username" id="username" autofill="username" /></p>
-        <p><label for="password">Password:</label> <input type="password" name="password" id="password" autofill="password" /></p>
-        <p style="text-align: center;"><input type="submit" value="Login"/></p>
+<div class="auth-page">
+    <form class="mmc_form auth-card auth-form" id="login_form">
+        <h2 id="login_title">Login</h2>
+        <p id="session_notice" class="auth-session-notice" role="status" hidden>
+            For your security, you have been signed out because your session timed out.
+            Enter your username and password to sign in again and continue.
+        </p>
+        <p class="auth-toggle">
+            Don't have an account?
+            <button type="button" id="show_register" class="link-button">Create account</button>
+        </p>
+        <div id="form_msg" class="message" aria-live="polite" style="visibility: hidden;"></div>
+        <p class="auth-field"><label for="username">Username:</label> <input type="text" name="username" id="username" autocomplete="username" required /></p>
+        <p class="auth-field"><label for="password">Password:</label> <input type="password" name="password" id="password" autocomplete="current-password" required /></p>
+        <p class="auth-form-actions">
+            <button id="login_submit" style="cursor: pointer;" type="submit">Login</button>
+            <mm-loading id="login_loading" message="Signing in..." hidden style="margin-left: 0.75rem;"></mm-loading>
+        </p>
+        <p class="auth-toggle">
+            <button type="button" id="show_forgot_password" class="link-button">Forgot your password?</button>
+        </p>
     </form>
 </main>
 
 <script type="module">
+import { getApiErrorMessage } from "/c/script/api-errors.js";
 
 import config from '/config.js';
 import bsession from '/c/script/bsession.js';
+import auth from '/c/script/mmx_auth.js';
+import { enablePasswordVisibility } from '/c/script/mm-password-visibility.js';
+import '/c/script/mm-self-register-form.js';
+import '/c/script/mm-forgot-password-form.js';
+import '/c/script/mm-loading.js';
 const session = new bsession(config.backEndUrl, config.sessionTag);
 
 async function login(un, pw) {
@@ -26,32 +46,92 @@ async function login(un, pw) {
         password: pw
     };
 
-    let response = await session.fetch("/api/login", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(payload)
-        });
-    if (response.ok) {
-        const query = new URLSearchParams(window.location.search);
-        let ret = query.get("returnTo");
-        if (!ret) ret = "/c/index";
-        window.location.href = ret;
-    }
-    else {
-        let json = await response.json();
-        let msgEle = document.getElementById("form_msg");
-        msgEle.textContent = json.errors[0].detail;
-        msgEle.style.visibility = "visible";
-    }
+    return await session.fetch("/api/login", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+    }, {
+        redirectOnUnauthorized: false
+    });
+}
+
+async function getLoginError(response) {
+    const fallback = ({
+        400: "Enter a valid username and password.",
+        401: "The username or password is incorrect.",
+        403: "This account is not permitted to sign in.",
+        429: "Too many sign-in attempts. Wait a moment and try again."
+    })[response.status] || "The sign-in service is currently unavailable. Try again shortly.";
+    return getApiErrorMessage(response, fallback);
 }
 
 function submitLogin(event) {
     event.preventDefault();
-    console.log("submitLogin");
-    let formData = new FormData(event.target);
-    login(formData.get("username"), formData.get("password"));
+    const formData = new FormData(event.target);
+    const username = formData.get("username")?.toString().trim() ?? "";
+    const password = formData.get("password")?.toString() ?? "";
+    let isRedirecting = false;
+
+    setLoginMessage("");
+    setLoginBusy(true);
+    try {
+        const response = await login(username, password);
+        if (!response.ok) {
+            setLoginMessage(await getLoginError(response));
+            return;
+        }
+
+        isRedirecting = true;
+        window.location.replace(getReturnDestination());
+    } catch (error) {
+        setLoginMessage(await getApiErrorMessage(error));
+    } finally {
+        if (!isRedirecting) {
+            setLoginBusy(false);
+        }
+    }
+}
+
+function showPanel(panelId) {
+    document.getElementById("login_form").hidden = panelId !== "login_form";
+    document.getElementById("register_form").hidden = panelId !== "register_form";
+    document.getElementById("forgot_password_form").hidden = panelId !== "forgot_password_form";
+}
+
+function getReturnDestination() {
+    const returnTo = query.get("returnTo");
+    if (returnTo) {
+        try {
+            const destination = new URL(returnTo, window.location.origin);
+            if (destination.origin === window.location.origin &&
+                destination.protocol === window.location.protocol && !auth.isLoginPage(destination.pathname)) {
+                return destination.href;
+            }
+        } catch {
+            // Use the home page if the return URL cannot be parsed.
+        }
+    }
+    return "/c/index";
+}
+
+const query = new URLSearchParams(window.location.search);
+const username = query.get("username");
+const usernameField = document.getElementById("username");
+if (username) {
+    usernameField.value = username;
+}
+
+if (query.get("reason") === "session-expired") {
+    // Keep the notice on this page without leaving it in a URL the browser can reopen later.
+    const loginUrl = new URL(window.location.href);
+    loginUrl.searchParams.delete("reason");
+    window.history.replaceState(window.history.state, "", loginUrl.href);
+    document.getElementById("login_title").textContent = "Please sign in again";
+    document.getElementById("session_notice").hidden = false;
+    usernameField.setAttribute("aria-describedby", "session_notice");
+    usernameField.focus();
 }
 
 document.getElementById("login_form").addEventListener("submit", submitLogin);

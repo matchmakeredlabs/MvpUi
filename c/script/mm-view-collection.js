@@ -1,3 +1,4 @@
+import { showApiError, readJsonResponse } from "./api-errors.js";
 import bdoc from "./bdoc.js";
 import config from "/config.js";
 import bsession from "./bsession.js";
@@ -17,15 +18,7 @@ export default class ViewCollection extends HTMLElement {
         this.attachShadow({ mode: "open" });
     }
 
-    handleError = async (response) => {
-        try {
-            const body = await response.json();
-            if (body.error) alert(body.error);
-            if (body.log) alert(body.log[0].message);
-        } catch (e) {
-            alert("An error occurred");
-        }
-    };
+    handleError = async (error) => { await showApiError(error); };
 
     #collection;
     isLoading = false;
@@ -38,7 +31,7 @@ export default class ViewCollection extends HTMLElement {
         if (response.status !== 200) {
             return Promise.reject(response);
         }
-        return (await response.json()).collection;
+        return (await readJsonResponse(response)).collection;
     };
 
     downloadCollectionMatches = async () => {
@@ -86,7 +79,7 @@ export default class ViewCollection extends HTMLElement {
                 if (response.status !== 200) {
                     return Promise.reject(response);
                 }
-                return [leaf, await response.json()];
+                return [leaf, await readJsonResponse(response)];
             });
         }
         const responses = await Promise.all(requests.map((r) => r()));
@@ -320,12 +313,8 @@ export default class ViewCollection extends HTMLElement {
 
         this.#collection = await ViewCollection.fetchCollection(
             collectionId
-        ).catch((response) => {
-            if (response.status === 404) {
-                alert("Collection not found");
-            } else {
-                this.handleError(response);
-            }
+        ).catch(async (response) => {
+            await this.handleError(response);
             window.location.href = "/c/Collections";
         });
 

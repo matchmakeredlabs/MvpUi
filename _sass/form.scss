@@ -44,22 +44,6 @@
     }
 }
 
-.login-field {
-    display: grid;
-    grid-template-columns: 6em minmax(0, 1fr);
-    align-items: center;
-    column-gap: 0.25em;
-
-    label {
-        min-width: 0;
-    }
-
-    .auth-card & > input,
-    .auth-card & > .password-input {
-        width: 100%;
-    }
-}
-
 .auth-form-actions,
 .auth-toggle {
     text-align: center;
@@ -67,6 +51,15 @@
 
 .auth-toggle {
     margin-bottom: 0;
+}
+
+.auth-session-notice {
+    margin: 1rem 0;
+    padding: 0.75rem;
+    border: 1px solid #b59b61;
+    border-radius: 4px;
+    background-color: #fff4d6;
+    color: #333;
 }
 
 .link-button {
@@ -141,6 +134,118 @@
 .password-toggle:focus-visible {
     outline: 2px solid $mm-blue;
     outline-offset: 1px;
+}
+
+mm-self-register-form,
+mm-forgot-password-form,
+mm-password-reset-form {
+    width: min(100%, 28rem);
+}
+
+.auth-card.auth-form {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+}
+
+.auth-page > .auth-form {
+    width: calc(min(100%, 28rem) - 2em);
+}
+
+.account-settings {
+    box-sizing: border-box;
+    width: min(calc(100% - 2rem), 26rem);
+    margin: 1rem auto;
+    padding-inline: 1.5rem;
+
+    .account-user {
+        overflow-wrap: anywhere;
+    }
+}
+
+.auth-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+    margin: 0.9rem 0;
+
+    > .password-input {
+        width: 100%;
+    }
+
+    input[type="email"],
+    input[type="password"],
+    input[type="text"] {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 2.125rem;
+        padding-inline-start: 0.55rem;
+        border: 1px solid #a7aaad;
+        border-radius: 4px;
+        font: inherit;
+    }
+}
+
+.password-requirements {
+    margin: -0.4rem 0 0.9rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid #dce3e7;
+    border-radius: 6px;
+    background: #f5f8fa;
+    color: #475569;
+    font-size: 0.875em;
+
+    .password-requirements-header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.25rem 0.75rem;
+        margin-bottom: 0.4rem;
+    }
+
+    .password-requirements-title {
+        color: #243747;
+        font-weight: 600;
+    }
+
+    .password-requirements-count {
+        font-variant-numeric: tabular-nums;
+    }
+
+    ul {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+        gap: 0.3rem 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5em;
+    }
+
+    li > span[aria-hidden] {
+        flex: 0 0 1em;
+        text-align: center;
+    }
+
+    .met {
+        color: #287033;
+    }
+}
+
+.password-requirement-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 mm-self-register-form[hidden],
