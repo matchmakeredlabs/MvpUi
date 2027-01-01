@@ -84,6 +84,15 @@ class MmCreateElementModal extends HTMLElement {
                 }
             };
 
+            const cancelButton = bdoc.ele(
+                "button",
+                bdoc.class("header-button cancel-button"),
+                "Cancel",
+                bdoc.eventListener("click", () => {
+                    createCollectionModal.hide();
+                })
+            );
+
             const createElementForm = bdoc.ele(
                 "mm-create-element-form",
                 bdoc.ele(
@@ -95,14 +104,7 @@ class MmCreateElementModal extends HTMLElement {
                         "div",
                         bdoc.class("modal-footer"),
 
-                        bdoc.ele(
-                            "button",
-                            bdoc.class("header-button cancel-button"),
-                            "Cancel",
-                            bdoc.eventListener("click", () => {
-                                createCollectionModal.hide();
-                            })
-                        ),
+                        cancelButton,
                         bdoc.ele(
                             "button",
                             bdoc.class("header-button add-entity-button"),
@@ -111,7 +113,8 @@ class MmCreateElementModal extends HTMLElement {
                                 createElementForm.onSettled = onSettled(
                                     async (variables, response) => {
                                         this.onSuccess(variables, response);
-                                        createCollectionModal.hide();
+                                        createElementForm.reset();
+                                        cancelButton.textContent = "Done";
                                     }
                                 );
                                 createElementForm.submit();

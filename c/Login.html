@@ -25,10 +25,7 @@ autht: "anonymous"
             <button type="button" id="show_forgot_password" class="link-button">Forgot your password?</button>
         </p>
     </form>
-
-    <mm-self-register-form id="register_form" hidden></mm-self-register-form>
-    <mm-forgot-password-form id="forgot_password_form" hidden></mm-forgot-password-form>
-</div>
+</main>
 
 <script type="module">
 import { getApiErrorMessage } from "/c/script/api-errors.js";
@@ -41,9 +38,9 @@ import '/c/script/mm-self-register-form.js';
 import '/c/script/mm-forgot-password-form.js';
 import '/c/script/mm-loading.js';
 const session = new bsession(config.backEndUrl, config.sessionTag);
-enablePasswordVisibility(document.getElementById("login_form"));
 
 async function login(un, pw) {
+
     const payload = {
         username: un,
         password: pw
@@ -70,28 +67,7 @@ async function getLoginError(response) {
     return getApiErrorMessage(response, fallback);
 }
 
-function setLoginMessage(message, isError = true) {
-    const msgEle = document.getElementById("form_msg");
-    msgEle.textContent = message;
-    msgEle.style.color = isError ? "darkred" : "#5D9732";
-    msgEle.style.visibility = message ? "visible" : "hidden";
-}
-
-function setLoginBusy(isBusy) {
-    const form = document.getElementById("login_form");
-    const submit = document.getElementById("login_submit");
-    const loading = document.getElementById("login_loading");
-
-    form.setAttribute("aria-busy", isBusy ? "true" : "false");
-    submit.disabled = isBusy;
-    if (isBusy) {
-        loading.show();
-    } else {
-        loading.hide();
-    }
-}
-
-async function submitLogin(event) {
+function submitLogin(event) {
     event.preventDefault();
     const formData = new FormData(event.target);
     const username = formData.get("username")?.toString().trim() ?? "";
@@ -159,26 +135,6 @@ if (query.get("reason") === "session-expired") {
 }
 
 document.getElementById("login_form").addEventListener("submit", submitLogin);
-document.getElementById("show_register").addEventListener("click", () => {
-    showPanel("register_form");
-});
-document.getElementById("show_forgot_password").addEventListener("click", () => {
-    showPanel("forgot_password_form");
-});
-document.getElementById("register_form").addEventListener("show-login", () => {
-    showPanel("login_form");
-});
-document.getElementById("forgot_password_form").addEventListener("show-login", () => {
-    showPanel("login_form");
-});
-document.getElementById("register_form").addEventListener("registered", (event) => {
-    if (event.detail.confirmationRequired) {
-        return;
-    }
-
-    showPanel("login_form");
-    document.getElementById("username").value = event.detail.email;
-    setLoginMessage("Account created. Sign in to continue.", false);
-});
+console.log("addEventListener complete")
 
 </script>

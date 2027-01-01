@@ -26,6 +26,8 @@ class MmCollection extends HTMLElement {
         renderInline: true,
         placeLeft: false,
         editableName: false,
+        canEditName: () => true,
+        nameAsTitle: false,
         generateCustomDescriptorElement: () => {},
         onNameCommit: async () => {},
     };
@@ -538,13 +540,81 @@ class MmCollection extends HTMLElement {
         }
 
         this.clickSelect(this)({ target: nameSpan });
-        requestAnimationFrame(() => {
+        nameSpan.mmStartNameEdit?.();
+    };
+
+    static enableInlineNameEdit = (nameSpan, origin, getDescriptor) => {
+        let editing = false;
+        let originalName = "";
+
+        const beginEditing = () => {
+            if (editing || nameSpan.isContentEditable) {
+                return;
+            }
+            const descriptor = getDescriptor();
+            const canEditName =
+                origin.customDescriptorEleOptions.canEditName || (() => true);
+            if (!descriptor || !canEditName(descriptor)) {
+                return;
+            }
+
+            editing = true;
+            originalName = descriptor.name || "";
+            nameSpan.contentEditable = "true";
             nameSpan.focus();
             const range = document.createRange();
             range.selectNodeContents(nameSpan);
             const selection = window.getSelection();
             selection.removeAllRanges();
             selection.addRange(range);
+        };
+
+        const finish = async (commit) => {
+            if (!editing) {
+                return;
+            }
+            editing = false;
+            nameSpan.contentEditable = "false";
+            const newName = nameSpan.textContent.trim();
+            nameSpan.textContent = originalName;
+            if (!commit || !newName || newName === originalName) {
+                return;
+            }
+            const ok = await origin.customDescriptorEleOptions.onNameCommit(
+                getDescriptor(),
+                newName
+            );
+            if (ok) {
+                nameSpan.textContent = newName;
+            }
+        };
+
+        nameSpan.mmStartNameEdit = beginEditing;
+        nameSpan.addEventListener("click", beginEditing);
+        nameSpan.addEventListener("blur", () => finish(true));
+        nameSpan.addEventListener("keydown", (event) => {
+            if (!editing) {
+                return;
+            }
+            if (event.key === "Enter") {
+                event.preventDefault();
+                nameSpan.blur();
+            } else if (event.key === "Escape") {
+                event.preventDefault();
+                finish(false);
+                nameSpan.blur();
+            }
+        });
+        nameSpan.addEventListener("paste", (event) => {
+            if (!editing) {
+                return;
+            }
+            event.preventDefault();
+            document.execCommand(
+                "insertText",
+                false,
+                event.clipboardData?.getData("text/plain") || ""
+            );
         });
     };
 
@@ -592,7 +662,12 @@ class MmCollection extends HTMLElement {
 
         const nameSpan = bdoc.ele(
             "span",
-            bdoc.class("descriptor-name"),
+            bdoc.class(
+                "descriptor-name" +
+                    (origin.customDescriptorEleOptions.nameAsTitle
+                        ? " descriptor-name-title"
+                        : "")
+            ),
             cn.name || ""
         );
         const metaText = MmCollection.generateDescriptorMeta(cn);

@@ -172,11 +172,7 @@ class MmStatementGeneration extends HTMLElement {
             bdoc.append(
                 this.shadowRoot,
 
-                bdoc.ele(
-                    "h2",
-                    "Generate Statements",
-                    bdoc.attr("style", "margin-left: 18px;")
-                ),
+                bdoc.ele("h2", "Generate Statements"),
                 bdoc.ele(
                     "div",
                     bdoc.attr(

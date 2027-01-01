@@ -4,6 +4,8 @@ import config from "/config.js";
 import MmMatchProfileSelect from "./mm-match-profile-select.js";
 import MmCollections from "./mm-collections.js";
 import "./mm-loading.js";
+import "./mm-prompt-modal.js";
+import { showMessage } from "./mm-message-modal.js";
 
 export default class MmViewCustomSets extends HTMLElement {
     static session = new bsession(config.backEndUrl, config.sessionTag);
@@ -37,12 +39,8 @@ export default class MmViewCustomSets extends HTMLElement {
                 bdoc.attr("rel", "stylesheet"),
                 bdoc.attr("href", "/c/res/mm-view-custom-sets.css")
             ),
-            bdoc.ele(
-                "div",
-                bdoc.attr("style", "padding-left:2em;"),
-
-                bdoc.ele("h2", "Custom Sets")
-            ),
+            bdoc.ele("h2", "Custom Sets"),
+            bdoc.ele("mm-prompt-modal"),
             bdoc.ele(
                 "div",
                 bdoc.id("custom-sets-filter-table-container"),
@@ -214,6 +212,50 @@ export default class MmViewCustomSets extends HTMLElement {
             return Promise.reject(new Error(errorText || createResponse.statusText));
         }
         return await createResponse.json();
+    };
+
+    static updateCustomSetNote = async (customSetId, note) => {
+        const getResponse = await MmViewCustomSets.session.fetch(
+            `/api/customSets/${encodeURIComponent(customSetId)}`
+        );
+        if (!getResponse.ok) return Promise.reject(getResponse);
+        const responseData = await getResponse.json();
+        const customSet = responseData.customSet || responseData;
+
+        const putResponse = await MmViewCustomSets.session.fetch(
+            `/api/customSets/${encodeURIComponent(customSetId)}`,
+            {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    id: customSet.id || customSetId,
+                    name: customSet.name,
+                    collectionId: MmViewCustomSets.collectionIdOf(customSet),
+                    descriptorIds: MmViewCustomSets.descriptorIdsOf(customSet),
+                    note,
+                }),
+            }
+        );
+        if (!putResponse.ok) return Promise.reject(putResponse);
+        return putResponse;
+    };
+
+    static editCustomSetNote = async (customSet, promptModal) => {
+        const result = await promptModal.ask({
+            title: "Edit Note",
+            message: `Add or update the note for "${customSet.name}".`,
+            showValueInput: false,
+            showNoteInput: true,
+            defaultValue: customSet.note || "",
+            confirmText: "Save",
+            cancelText: "Cancel",
+        });
+        if (result === null) return null;
+
+        const note = result.note || "";
+        await MmViewCustomSets.updateCustomSetNote(customSet.id, note);
+        customSet.note = note;
+        return note;
     };
 
     // Keep ids that still exist in the live collection, always including the root.
@@ -399,6 +441,10 @@ export default class MmViewCustomSets extends HTMLElement {
             });
 
             MmCollections.normalizeProjectIdSet(summarizedCustomSet);
+            summarizedCustomSet._projectLocked =
+                customSet.descriptors?.[0]?._projectLocked === true;
+            summarizedCustomSet._locked =
+                customSet.descriptors?.[0]?._locked === true;
             summarizedCustomSet.created = customSet.created || "";
             summarizedCustomSet.updated = customSet.updated || "";
             summarizedCustomSet.id = customSet.id || "";
@@ -635,9 +681,9 @@ export default class MmViewCustomSets extends HTMLElement {
                     ),
                     bdoc.attr(
                         "sort-properties",
-                        "name,Created,subject,publisher,Project,Described,Note,Actions"
+                        "name,Created,subject,publisher,Project,Described,Actions"
                     ),
-                    bdoc.attr("display-properties", "subject,publisher,note")
+                    bdoc.attr("display-properties", "subject,publisher")
                 );
 
                 bdoc.append(customSetsFilterTableContainer, filterTable);
@@ -679,8 +725,39 @@ export default class MmViewCustomSets extends HTMLElement {
                     }
                 };
 
+                const promptModal = this.shadowRoot.querySelector(
+                    "mm-prompt-modal"
+                );
+
+                const editNote = async (customSet) => {
+                    try {
+                        const note = await MmViewCustomSets.editCustomSetNote(
+                            customSet,
+                            promptModal
+                        );
+                        if (note === null) return;
+                        const summarized = this.#summarizedCustomSets.find(
+                            (s) => s.name === customSet.name
+                        );
+                        if (summarized) summarized.note = note;
+                        updateFilterTable();
+                    } catch (error) {
+                        await showMessage({
+                            title: "Note Error",
+                            message:
+                                error?.message ||
+                                "Unable to update the custom set note.",
+                        });
+                    }
+                };
+
                 filterTable.generateCols = (displayProperties) => ({
-                    name: MmViewCustomSets.nameElementCallback,
+                    name: (customSet) =>
+                        MmCollections.renderNoteTooltip(
+                            customSet,
+                            MmViewCustomSets.nameElementCallback(customSet),
+                            editNote
+                        ),
                     Created: (customSet) =>
                         MmViewCustomSets.formatTimestamp(customSet.created),
                     ...displayProperties.reduce((acc, property) => {
@@ -694,10 +771,6 @@ export default class MmViewCustomSets extends HTMLElement {
                                 currentValue = "Null";
                             }
 
-                            if (property === "note") {
-                                return MmCollections.renderNote(item);
-                            }
-
                             return currentValue;
                         };
                         return acc;
@@ -709,6 +782,14 @@ export default class MmViewCustomSets extends HTMLElement {
                             "td",
                             bdoc.attr("style", "text-align: center;"),
                             `${customSet.percentDescribed}%`
+                        ),
+                    Lock: (customSet) =>
+                        bdoc.ele(
+                            "td",
+                            bdoc.attr("style", "white-space: nowrap;"),
+                            MmCollections.isLocked(customSet)
+                                ? "🔒 Locked"
+                                : ""
                         ),
                     Actions: (item) =>
                         bdoc.ele(
@@ -802,11 +883,6 @@ export default class MmViewCustomSets extends HTMLElement {
                         return a.percentDescribed - b.percentDescribed;
                     },
                     Project: (a, b) => (a._projectId < b._projectId ? -1 : 1),
-                    Note: (a, b) => {
-                        const aNote = a.note || "";
-                        const bNote = b.note || "";
-                        return aNote.localeCompare(bNote);
-                    },
                     Actions: () => 0,
                 };
 

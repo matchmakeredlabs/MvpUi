@@ -30,12 +30,7 @@ export default class ManageCollections extends HTMLElement {
                 bdoc.attr("rel", "stylesheet"),
                 bdoc.attr("href", "/c/res/mm-manage-collections.css")
             ),
-            bdoc.ele(
-                "div",
-                bdoc.attr("style", "padding-left:2em;"),
-
-                bdoc.ele("h2", "Manage Collections")
-            ),
+            bdoc.ele("h2", "Manage Collections"),
             bdoc.ele(
                 "mm-filter-table",
                 bdoc.attr("filter-properties", "subject,publisher,_projectId,note"),
@@ -47,9 +42,9 @@ export default class ManageCollections extends HTMLElement {
                 ),
                 bdoc.attr(
                     "sort-properties",
-                    "name,subject,publisher,Project,% Described,note"
+                    "name,subject,publisher,Project,% Described"
                 ),
-                bdoc.attr("display-properties", "subject,publisher,note")
+                bdoc.attr("display-properties", "subject,publisher")
             ),
             bdoc.ele("mm-prompt-modal"),
             bdoc.ele("mm-create-collection-modal"),
@@ -119,10 +114,30 @@ export default class ManageCollections extends HTMLElement {
                 )
             );
 
+            const promptModal = this.shadowRoot.querySelector(
+                "mm-prompt-modal"
+            );
+
+            const onLockChanged = (collection) => (
+                projectId,
+                locked,
+                projectLocked
+            ) => {
+                collection._projectId = projectId;
+                collection._projectLocked = projectLocked;
+                collection._locked = locked;
+                collection._canUpdate =
+                    !(locked || projectLocked) || MmCollections.isAdmin();
+                const index = editableCollections.indexOf(collection);
+                if (!collection._canUpdate && index > -1) {
+                    editableCollections.splice(index, 1);
+                } else if (collection._canUpdate && index === -1) {
+                    editableCollections.push(collection);
+                }
+                filterTable.loadData(editableCollections);
+            };
+
             const editNote = async (collection) => {
-                const promptModal = this.shadowRoot.querySelector(
-                    "mm-prompt-modal"
-                );
                 try {
                     const note = await MmCollections.editCollectionNote(
                         collection,
@@ -142,13 +157,17 @@ export default class ManageCollections extends HTMLElement {
 
             const filterTableCols = (displayProperties) => ({
                 name: (collection) =>
-                    bdoc.ele(
-                        "a",
-                        bdoc.attr(
-                            "href",
-                            `/c/EditCollection?id=${collection.id}`
+                    MmCollections.renderNoteTooltip(
+                        collection,
+                        bdoc.ele(
+                            "a",
+                            bdoc.attr(
+                                "href",
+                                `/c/EditCollection?id=${collection.id}`
+                            ),
+                            collection.name
                         ),
-                        collection.name
+                        editNote
                     ),
                 ...displayProperties.reduce((acc, property) => {
                     acc[property] = (item) => {
@@ -159,10 +178,6 @@ export default class ManageCollections extends HTMLElement {
                             currentValue === undefined
                         ) {
                             currentValue = "Null";
-                        }
-
-                        if (property === "note") {
-                            return MmCollections.renderNote(item, editNote);
                         }
 
                         if (
@@ -183,6 +198,16 @@ export default class ManageCollections extends HTMLElement {
                     const percent = collection.percentDescribed;
                     return `${percent}%`;
                 },
+                Lock: (collection) =>
+                    bdoc.ele(
+                        "td",
+                        bdoc.attr("style", "white-space: nowrap;"),
+                        ...MmCollections.renderLockCell(
+                            collection,
+                            promptModal,
+                            onLockChanged(collection)
+                        )
+                    ),
             });
 
             filterTable.generateCols = filterTableCols;
@@ -192,11 +217,6 @@ export default class ManageCollections extends HTMLElement {
                     return a.percentDescribed - b.percentDescribed;
                 },
                 Project: (a, b) => (a._projectId < b._projectId ? -1 : 1),
-                note: (a, b) => {
-                    const aNote = a.note || "";
-                    const bNote = b.note || "";
-                    return aNote.localeCompare(bNote);
-                },
             };
 
             for (const collection of editableCollections) {

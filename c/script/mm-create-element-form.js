@@ -184,6 +184,10 @@ export default class MmCreateElementForm extends HTMLElement {
         );
     };
 
+    reset = () => {
+        this.#renderFormGroups();
+    };
+
     #generateUrl = async (event) => {
         const button = event.currentTarget;
         const urlInput = this.shadowRoot.querySelector("#url");
@@ -233,8 +237,8 @@ export default class MmCreateElementForm extends HTMLElement {
     #getTooltipButton = (tooltipText) => {
         const tooltipButton = bdoc.ele(
             "div",
-            bdoc.class("info-button"),
-            "i",
+            bdoc.class("info-button info-button-plain"),
+            "ⓘ",
 
             bdoc.attr("style", "display: inline-block;"),
             bdoc.attr("slot", "tooltip-button")

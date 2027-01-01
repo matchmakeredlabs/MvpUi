@@ -83,6 +83,18 @@
         width: auto;
     }
 
+    .info-button.info-button-plain {
+        background: none;
+        box-shadow: none;
+        border-radius: 0;
+        width: auto;
+        height: auto;
+        line-height: normal;
+        font-size: 1em;
+        color: inherit;
+        cursor: help;
+    }
+
     .generate-url-button {
         padding: 8px 12px;
         background-color: #5D9732;

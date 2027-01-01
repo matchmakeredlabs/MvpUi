@@ -4,6 +4,8 @@ import bsession from "./bsession.js";
 import MmViewCustomSets from "./mm-view-custom-sets.js";
 import MmCollections from "./mm-collections.js";
 import "./mm-loading.js";
+import "./mm-prompt-modal.js";
+import { showMessage } from "./mm-message-modal.js";
 
 class MmMatchSets extends HTMLElement {
     static session = new bsession(config.backEndUrl, config.sessionTag);
@@ -255,7 +257,8 @@ class MmMatchSets extends HTMLElement {
                 "script",
                 bdoc.attr("type", "module"),
                 bdoc.attr("src", "/c/script/mm-match-profile-modal.js")
-            )
+            ),
+            bdoc.ele("mm-prompt-modal")
         );
 
         this.#fetchData();
@@ -483,6 +486,8 @@ class MmMatchSets extends HTMLElement {
             }
         };
 
+        const promptModal = this.shadowRoot.querySelector("mm-prompt-modal");
+
         const collectionsFilterTableContainer = this.shadowRoot.getElementById(
             "collections-filter-table-container"
         );
@@ -501,12 +506,26 @@ class MmMatchSets extends HTMLElement {
                     ),
                     bdoc.attr(
                         "sort-properties",
-                        "Anchored,Responding,name,subject,publisher,Project,Described,Note"
+                        "Anchored,Responding,name,subject,publisher,Project,Described"
                     ),
-                    bdoc.attr("display-properties", "subject,publisher,note")
+                    bdoc.attr("display-properties", "subject,publisher")
                 );
 
                 bdoc.append(collectionsFilterTableContainer, collectionsTable);
+
+                const onCollectionLockChanged = (collection) => (
+                    projectId,
+                    locked,
+                    projectLocked
+                ) => {
+                    collection._projectId = projectId;
+                    collection._projectLocked = projectLocked;
+                    collection._locked = locked;
+                    collection._canUpdate =
+                        !(locked || projectLocked) || MmCollections.isAdmin();
+                    collectionsTable.loadData(this.#collections);
+                };
+
                 // to change table height to prevent scrolling
                 collectionsTable.addCustomStylesheets(
                     "/c/res/mm-match-sets.css"
@@ -561,10 +580,13 @@ class MmMatchSets extends HTMLElement {
                             root
                         ),
                     name: (collection) =>
-                        bdoc.ele(
-                            "a",
-                            bdoc.attr("href", `Browse?id=${collection.id}`),
-                            collection.name
+                        MmCollections.renderNoteTooltip(
+                            collection,
+                            bdoc.ele(
+                                "a",
+                                bdoc.attr("href", `Browse?id=${collection.id}`),
+                                collection.name
+                            )
                         ),
                     ...displayProperties.reduce((acc, property) => {
                         acc[property] = (collection) => {
@@ -577,11 +599,11 @@ class MmMatchSets extends HTMLElement {
                                 currentValue = "Null";
                             }
 
-                            if (property === "note") {
-                                return MmCollections.renderNote(collection);
-                            }
-
-                            if (currentValue.length > 15 && !currentValue.includes(" ")) {
+                            if (
+                                typeof currentValue === "string" &&
+                                currentValue.length > 15 &&
+                                !currentValue.includes(" ")
+                            ) {
                                 return currentValue.slice(0, 12) + "...";
                             }
                             return currentValue;
@@ -600,13 +622,22 @@ class MmMatchSets extends HTMLElement {
                             "td",
                             `${collection.percentDescribed}%`
                         ),
+                    Lock: (collection) =>
+                        bdoc.ele(
+                            "td",
+                            bdoc.attr("style", "white-space: nowrap;"),
+                            ...MmCollections.renderLockCell(
+                                collection,
+                                promptModal,
+                                onCollectionLockChanged(collection)
+                            )
+                        ),
                 });
 
                 collectionsTable.customColStyles = {
                     ["Described"]: "width: 1%",
                     ["Responding"]: "width: 40px; text-align: center; padding: 0;",
                     ["Anchored"]: "width: 40px; text-align: center; padding: 0;",
-                    ["Note"]: "width: 15%",
                 };
 
                 collectionsTable.generateFilterOptions = (_displayElements, filters, selectedOptions, root) => {
@@ -761,11 +792,6 @@ class MmMatchSets extends HTMLElement {
                     ["Project"]: (a, b) => {
                         return a._projectId < b._projectId ? -1 : 1;
                     },
-                    ["Note"]: (a, b) => {
-                        const aNote = a.note || "";
-                        const bNote = b.note || "";
-                        return aNote.localeCompare(bNote);
-                    },
                 };
 
                 collectionsTable.loadData(this.#collections);
@@ -820,11 +846,35 @@ class MmMatchSets extends HTMLElement {
                     ),
                     bdoc.attr(
                         "sort-properties",
-                        "Anchored,Responding,name,Created,subject,publisher,Project,Described,Note"
+                        "Anchored,Responding,name,Created,subject,publisher,Project,Described"
                     ),
-                    bdoc.attr("display-properties", "subject,publisher,note")
+                    bdoc.attr("display-properties", "subject,publisher")
                 );
                 bdoc.append(customSetsFilterTableContainer, customSetsTable);
+
+                const editCustomSetNote = async (customSet) => {
+                    try {
+                        const note = await MmViewCustomSets.editCustomSetNote(
+                            customSet,
+                            promptModal
+                        );
+                        if (note === null) return;
+                        const summarized = summarizedCustomSets.find(
+                            (s) => s.name === customSet.name
+                        );
+                        if (summarized) summarized.note = note;
+                        customSetsTable.loadData(
+                            Object.values(displayCustomSets)
+                        );
+                    } catch (error) {
+                        await showMessage({
+                            title: "Note Error",
+                            message:
+                                error?.message ||
+                                "Unable to update the custom set note.",
+                        });
+                    }
+                };
 
                 customSetsTable.addCustomStylesheets(
                     "/c/res/mm-match-sets.css"
@@ -847,7 +897,6 @@ class MmMatchSets extends HTMLElement {
                     ["Described"]: "width: 1%",
                     ["Responding"]: "width: 40px; text-align: center; padding: 0;",
                     ["Anchored"]: "width: 40px; text-align: center; padding: 0;",
-                    ["Note"]: "width: 15%",
                 };
 
                 customSetsTable.generateCols = (displayProperties) => ({
@@ -866,13 +915,17 @@ class MmMatchSets extends HTMLElement {
                             root
                         ),
                     name: (customSet) =>
-                        bdoc.ele(
-                            "a",
-                            bdoc.attr(
-                                "href",
-                                `ViewCustomSet?key=${customSet.name}`
+                        MmCollections.renderNoteTooltip(
+                            customSet,
+                            bdoc.ele(
+                                "a",
+                                bdoc.attr(
+                                    "href",
+                                    `ViewCustomSet?key=${customSet.name}`
+                                ),
+                                customSet.name
                             ),
-                            customSet.name
+                            editCustomSetNote
                         ),
                     Created: (customSet) =>
                         MmViewCustomSets.formatTimestamp(customSet.created),
@@ -887,11 +940,11 @@ class MmMatchSets extends HTMLElement {
                                 currentValue = "Null";
                             }
 
-                            if (property === "note") {
-                                return MmCollections.renderNote(item);
-                            }
-
-                            if (currentValue.length > 15 && !currentValue.includes(" ")) {
+                            if (
+                                typeof currentValue === "string" &&
+                                currentValue.length > 15 &&
+                                !currentValue.includes(" ")
+                            ) {
                                 return currentValue.slice(0, 12) + "...";
                             }
                             return currentValue;
@@ -909,6 +962,14 @@ class MmMatchSets extends HTMLElement {
                         bdoc.ele(
                             "td",
                             `${customSet.percentDescribed}%`
+                        ),
+                    Lock: (customSet) =>
+                        bdoc.ele(
+                            "td",
+                            bdoc.attr("style", "white-space: nowrap;"),
+                            MmCollections.isLocked(customSet)
+                                ? "🔒 Locked"
+                                : ""
                         ),
                 });
 
@@ -960,11 +1021,6 @@ class MmMatchSets extends HTMLElement {
                     },
                     ["Described"]: (a, b) => {
                         return a.percentDescribed - b.percentDescribed;
-                    },
-                    Note: (a, b) => {
-                        const aNote = a.note || "";
-                        const bNote = b.note || "";
-                        return aNote.localeCompare(bNote);
                     },
                 };
 

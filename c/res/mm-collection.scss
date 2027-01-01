@@ -31,6 +31,17 @@
         align-items: flex-start;
     }
 
+    .descriptor-name-title {
+        font-size: 1.2em;
+        font-weight: 600;
+    }
+
+    .descriptor-name[contenteditable="true"] {
+        outline: 1px dashed #4a90e2;
+        border-radius: 2px;
+        cursor: text;
+    }
+
     .selected {
         background-color: rgb(175, 201, 228);
     }
